@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dive profile planner</title>
+<meta name="claude:search" content="Interactive scuba dive planner. Drag points on a depth against time chart, tap a line to choose air, nitrox or trimix for it, and see no-stop limits, decompression ceiling, stops, oxygen exposure and tank pressure over time update live from your SAC rate and tank sizes. Uses the Buhlmann ZHL-16C model with gradient factors. A deep blue water chart with editable tables beneath. Also called a deco planner or dive computer simulator.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dive Planner"><meta name="theme-color" content="#07344a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Dive slate: a deep-water chart band over a plain working slate. Red is only for the ceiling and limits. */
+:root{color-scheme:light;--bg:#fff;--ink:#0b2430;--mut:#4b6470;--line:#c9d8de;--field:#eef5f7;--act:#0a5f80;--onact:#fff;--bad:#b3261e;--sea:#07344a;--foam:#e6f3f7;--dim:#9cc0ce;--red:#ff7a6b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#04202e;--ink:#e9f3f6;--mut:#9dbac6;--line:#1f4557;--field:#0b2f40;--act:#7fd0e8;--onact:#04202e;--bad:#ff9a8f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#04202e;--ink:#e9f3f6;--mut:#9dbac6;--line:#1f4557;--field:#0b2f40;--act:#7fd0e8;--onact:#04202e;--bad:#ff9a8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;font-weight:600;line-height:1.1;text-wrap:balance}
+h2{font-size:26px;margin-bottom:12px}h3{font-size:18px}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+button,input,select{font:inherit;color:inherit;border-radius:6px;min-height:44px;border:1px solid var(--line);background:var(--field)}
+button{padding:0 14px;cursor:pointer;font-weight:500}input,select{padding:0 10px;width:100%}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #4fb6d6;outline-offset:2px}
+.go{background:var(--act);color:var(--onact);border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mut{color:var(--mut)}small,.mut{font-size:14px}.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.sea{background:var(--sea);color:var(--foam);padding-block:16px 18px;--line:#2b6178;--field:#0d445e;--mut:var(--dim);--act:#e6f3f7;--onact:#07344a}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.top h1{font-size:20px;font-weight:500}.top button{padding:0 12px}
+#head{font:600 clamp(26px,5vw,42px)/1.05 "Barlow Semi Condensed",Barlow,sans-serif;text-wrap:balance}
+#sub{color:var(--foam);max-width:66ch;margin:6px 0 10px}
+#chart{display:block;width:100%;height:clamp(300px,48vh,520px);touch-action:pan-y;user-select:none;-webkit-user-select:none;margin:0 0 12px}
+#chart text,#tanks text{font:500 13px Barlow,sans-serif;fill:var(--dim)}#chart .lab,#tanks .lab{fill:var(--foam);font-weight:600}
+.tl{font:500 14px Barlow,sans-serif;color:var(--dim);margin:0 0 2px}#tanks{display:block;width:100%;height:170px;touch-action:pan-y;user-select:none;-webkit-user-select:none;margin-bottom:14px}
+#chart .pt{cursor:grab;touch-action:none}#chart .seg{cursor:pointer}#chart [tabindex]:focus{outline:none}#chart .pt:focus-visible .dot{stroke:#4fb6d6;stroke-width:6}
+#read{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;min-height:44px;color:var(--dim)}#read b{color:var(--foam);font-weight:600}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg2 button{border:0;border-radius:0;background:none}.seg2 [aria-pressed=true]{background:var(--act);color:var(--onact)}
+#panel{background:var(--field);border-radius:8px;padding:12px;margin-top:12px}
+#panel .row+.row,#panel p+.row,#panel .row+p{margin-top:10px}
+#panel button{background:var(--sea)}#panel button[aria-pressed=true]{background:var(--foam);color:var(--sea)}
+#panel label{display:grid;gap:2px;font-size:14px;flex:1 1 130px;max-width:230px}
+.stp{display:grid;grid-template-columns:44px 1fr 44px}.stp button{padding:0;font-size:20px}.stp input{text-align:center;background:var(--sea);border-radius:0;border-inline:0;padding:0}.stp button:first-child{border-radius:6px 0 0 6px}.stp button:last-child{border-radius:0 6px 6px 0}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:0}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px}.chk input{width:20px;min-height:20px;height:20px;accent-color:#4fb6d6;flex:none}
+</style>
+<div class="sea"><div class="w">
+<div class="top"><h1>Dive profile planner</h1><div class="row"><button id="undo" aria-label="Undo">Undo</button><button id="redo" aria-label="Redo">Redo</button></div></div>
+<svg id="chart" role="group" aria-label="Depth against time. Drag points, or tap a line to choose its gas."></svg>
+<h2 class="tl">Tank pressure over time</h2><svg id="tanks" role="img" aria-label="Pressure left in each tank over the dive. The Dive plan table lists it at every point."></svg>
+<div aria-live="polite"><div id="head"></div><p id="sub"></p></div>
+<div id="read" class="num"></div>
+<div class="row" style="margin-top:8px">
+<div class="seg2" role="group" aria-label="Ascent"><button id="man">Draw my ascent</button><button id="aut">Auto ascent</button></div>
+<button id="add">Add point</button><button id="fit">Fit to no-stop limit</button>
+<label class="chk"><input type="checkbox" id="ripple">Move later points along when I drag</label></div>
+<div id="panel"></div>
+</div></div>
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;padding-block:22px;border-bottom:1px solid var(--line)}
+.stats b{display:block;font:600 30px/1.1 "Barlow Semi Condensed",Barlow,sans-serif}.stats span{font-size:14px;color:var(--mut)}
+#warn{list-style:none;margin:0;padding:18px 0;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+#warn li{padding-left:26px;position:relative}#warn li::before{content:"✓";position:absolute;left:0;font-weight:600}#warn .bad::before{content:"✕";color:var(--bad)}#warn .hey::before{content:"!";left:5px;color:var(--bad)}#warn .bad{font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:36px 48px;padding-block:32px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;font-size:14px;color:var(--mut);padding:4px}td{padding:4px;border-top:1px solid var(--line)}
+#plan input,#plan select{padding:0 8px}#plan td:last-child,#plan th:last-child{width:46px}#plan td:last-child button{padding:0;width:44px}#plan td{height:52px}#plan th:first-child,#plan th:nth-child(2){width:19%}#plan th:nth-child(4){width:15%}#plan select{padding:0 2px}
+</style>
+<div class="w"><div class="stats num" id="stats"></div><ul id="warn"></ul>
+<div class="two">
+<section><h2>Dive plan</h2><table id="plan" class="num"><thead><tr><th>Run time<br>(min)</th><th id="dh"></th><th>Gas on the way there</th><th id="ph"></th><th></th></tr></thead><tbody></tbody></table>
+<div class="row" style="margin-top:12px"><button id="next">Add next point</button><button id="copy">Copy plan as text</button></div>
+<h3 style="margin:26px 0 8px">Start from</h3><div class="row" id="pre"></div></section>
+<style>
+.gas{border-top:1px solid var(--line);padding:12px 0}.gas .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}.gas label,.sets label:not(.chk){font-size:14px;color:var(--mut);display:grid;gap:2px;align-content:end}.gas .g3{grid-template-columns:1.3fr 1fr 1fr}.gas input,.gas select,.sets input,.sets select{color:var(--ink);font-size:16px}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:8px}.gh h3{display:flex;align-items:center}
+.use{height:8px;background:var(--field);border-radius:4px;overflow:hidden;margin-top:8px}.use i{display:block;height:100%}
+.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+</style>
+<section><h2>Gases and tanks</h2><div class="sets" id="gset" style="margin-bottom:16px"></div><div id="gases"></div><button id="addgas" style="margin-top:6px">Add a gas</button></section>
+</div></div>
+<style>
+.band{background:var(--field);padding-block:32px}.band .two{padding-block:0}
+#tis{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;height:190px;align-items:end;position:relative;border-bottom:1px solid var(--mut);margin-top:16px}
+#tis i{display:block;background:var(--act);border-radius:3px 3px 0 0}#tis i.over{background:var(--bad)}#tis u{position:absolute;left:0;right:0;border-top:2px dashed var(--bad);text-decoration:none;font-size:13px;color:var(--ink);line-height:1.2}#tis u span{position:absolute;right:0;bottom:3px;background:var(--field);padding:0 3px}
+#ndl{display:grid;gap:6px;margin-top:14px}#ndl div{display:grid;grid-template-columns:62px 1fr 74px;gap:8px;align-items:center}#ndl i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--act)}#ndl b{font-weight:600}
+</style>
+<div class="band"><div class="w two num">
+<section><h2 id="th"></h2><p class="mut">Each bar is one of 16 model tissues, fastest on the left. The height is how close it would be to its limit at the surface. Touch the chart to move the time.</p><div id="tis" role="img"></div><div class="row mut" style="justify-content:space-between"><span>Fast, 5 min half-time</span><span>Slow, 635 min</span></div></section>
+<section><h2>No-stop limits by depth</h2><label class="mut">Gas <select id="ng" style="width:auto;background:var(--bg);color:var(--ink);margin-left:6px"></select></label><div id="ndl"></div><p class="mut" style="margin-top:10px">Run time when a stop becomes required, descent included, going straight down.</p></section>
+</div></div>
+<div class="w"><div class="two"><section><h2>Settings</h2><div class="sets" id="sets"></div></section>
+<section><h2>What this does and doesn't cover</h2>
+<p>Deco comes from the Bühlmann ZHL-16C model, run step by step along your exact lines. Descent, ascent and every level in between all count, unlike a table that only uses bottom time and deepest depth.</p>
+<p style="margin-top:10px">It treats every plan as the first dive of the day, on open circuit, with your tissues settled at the altitude you set. It does not plan bailout or lost gas.</p>
+<p style="margin-top:10px">Tank pressure assumes one steady SAC for the whole dive. Work, cold and stress raise it, and drysuit or BCD gas is not counted.</p>
+<p style="margin-top:10px">This is a study tool and has not been tested on real dives. Check any plan against your computer and established planning software, and stay within your training.</p></section></div></div>
+<script>{
+/* ---------- Decompression engine: Buhlmann ZHL-16C with gradient factors ----------
+   Pressures in bar, depth in metres, time in minutes. Each segment is a straight
+   line on the plot, so gas loading uses the exact (Schreiner) solution for it. */
+const N2 = [[5,1.1696,.5578],[8,1,.6514],[12.5,.8618,.7222],[18.5,.7562,.7825],[27,.62,.8126],[38.3,.5043,.8434],[54.3,.441,.8693],[77,.4,.891],[109,.375,.9092],[146,.35,.9222],[187,.3295,.9319],[239,.3065,.9403],[305,.2835,.9477],[390,.261,.9544],[498,.248,.9602],[635,.2327,.9653]];
+const HE = [[1.88,1.6189,.477],[3.02,1.383,.5747],[4.72,1.1919,.6527],[6.99,1.0458,.7223],[10.21,.922,.7582],[14.48,.8205,.7957],[20.53,.7305,.8279],[29.11,.6502,.8553],[41.2,.595,.8757],[55.19,.5545,.8903],[70.69,.5333,.8997],[90.34,.5189,.9073],[115.29,.5181,.9122],[147.42,.5176,.9171],[188.24,.5172,.9217],[240.03,.5119,.9267]];
+const VAPOR = .0627, ATM = 1.01325, KN = N2.map(r => Math.LN2 / r[0]), KH = HE.map(r => Math.LN2 / r[0]);
+
+/* env: {ps: surface pressure, w: bar per metre, lo, hi: gradient factors 0..1} */
+const newTissue = env => ({n: N2.map(() => .7902 * (env.ps - VAPOR)), h: N2.map(() => 0), pl: env.ps + 1});
+const copyTissue = s => ({n: s.n.slice(), h: s.h.slice(), pl: s.pl});
+
+function load(s, d0, d1, dt, gas, env) {
+  if (dt <= 0) return;
+  const p0 = env.ps + d0 * env.w - VAPOR, r = (d1 - d0) * env.w / dt, fh = gas.he / 100, fn = 1 - fh - gas.o2 / 100;
+  for (let i = 0; i < 16; i++) {
+    const kn = KN[i], kh = KH[i];
+    s.n[i] = fn * (p0 + r * (dt - 1 / kn)) - (fn * (p0 - r / kn) - s.n[i]) * Math.exp(-kn * dt);
+    s.h[i] = fh * (p0 + r * (dt - 1 / kh)) - (fh * (p0 - r / kh) - s.h[i]) * Math.exp(-kh * dt);
+  }
+}
+const coef = (s, i) => {
+  const p = s.n[i] + s.h[i];
+  return [p, (N2[i][1] * s.n[i] + HE[i][1] * s.h[i]) / p, 1 / ((N2[i][2] * s.n[i] + HE[i][2] * s.h[i]) / p) - 1];
+};
+/* Shallowest allowed ambient pressure. GF low applies at the deepest ceiling so far
+   (never shallower than 1 bar down) and slides to GF high at the surface. */
+function ceilingP(s, env) {
+  const {lo, hi, ps} = env, cs = [];
+  for (let i = 0; i < 16; i++) {
+    const c = coef(s, i); cs.push(c);
+    s.pl = Math.max(s.pl, (c[0] - lo * c[1]) / (1 + lo * c[2]));
+  }
+  const k = (lo - hi) / (s.pl - ps);
+  let out = 0;
+  for (const [P, a, c] of cs) {
+    const A = k * c, B = 1 + (hi - k * ps) * c + k * a, C = (hi - k * ps) * a - P, D = B * B - 4 * A * C;
+    let p = D < 0 ? Infinity : -2 * C / (B + Math.sqrt(D));
+    if (p > s.pl) p = (P - lo * a) / (1 + lo * c);
+    out = Math.max(out, p);
+  }
+  return out;
+}
+const ceilingM = (s, env) => Math.max(0, (ceilingP(s, env) - env.ps) / env.w);
+/* Gradient factor each compartment would hit on surfacing right now, in percent. */
+const surfGF = (s, env) => N2.map((_, i) => { const [P, a, c] = coef(s, i); return 100 * (P - env.ps) / (a + env.ps * c); });
+
+const ppO2 = (gas, d, env) => gas.o2 / 100 * (env.ps + d * env.w) / ATM;
+const CNS = [[.5,900],[.6,720],[.7,570],[.8,450],[.9,360],[1,300],[1.1,240],[1.2,210],[1.3,180],[1.4,150],[1.5,120],[1.6,45]];
+function cnsRate(p) {
+  if (p <= .5) return 0;
+  if (p >= 1.6) return 100 / 45;
+  let i = 1; while (CNS[i][0] < p) i++;
+  const [a, x] = CNS[i - 1], [b, y] = CNS[i];
+  return 100 / (x + (y - x) * (p - a) / (b - a));
+}
+
+/* pts: [{t,d,g}], g = gas id breathed on the line arriving at that point. */
+function simulate(pts, gasOf, env, step = .25) {
+  const s = newTissue(env), out = [];
+  let cns = 0, otu = 0;
+  const push = (t, d, seg) => out.push({t, d, seg, c: ceilingM(s, env), n: s.n.slice(), h: s.h.slice()});
+  push(0, pts[0].d, 1);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], T = b.t - a.t, gas = gasOf(b.g), n = Math.max(1, Math.ceil(T / step));
+    for (let j = 1; j <= n; j++) {
+      const d0 = a.d + (b.d - a.d) * (j - 1) / n, d1 = a.d + (b.d - a.d) * j / n, dt = T / n, p = ppO2(gas, (d0 + d1) / 2, env);
+      load(s, d0, d1, dt, gas, env);
+      cns += cnsRate(p) * dt; if (p > .5) otu += dt * Math.pow((p - .5) / .5, .83);
+      push(a.t + T * j / n, d1, i);
+    }
+  }
+  return {out, s, cns, otu};
+}
+
+/* Ascent from the last point. o: {rate, grid, last (depth of last stop), safety, safeD, gases, gasNow, okAt(g,d)} */
+function autoAscent(s0, t0, d0, o, env) {
+  const s = copyTissue(s0), pts = []; let t = t0, d = d0, gas = o.gasNow;
+  const go = to => { const dt = (d - to) / o.rate, n = Math.ceil(dt / .25) || 1;
+    for (let i = 0; i < n; i++) { load(s, d + (to - d) * i / n, d + (to - d) * (i + 1) / n, dt / n, gas, env); ceilingM(s, env); }
+    t += dt; d = to; };
+  const mark = () => { const l = pts[pts.length - 1]; if (!l || t - l.t > 1e-6) pts.push({t, d, g: gas.id, a: 1}); };
+  const hold = m => { load(s, d, d, m, gas, env); ceilingM(s, env); t += m; };
+  if (ceilingM(s, env) <= 1e-6) {
+    if (o.safety && d > o.safeD + 1) { go(o.safeD); mark(); hold(3); mark(); }
+    go(0); mark(); return {pts, s, stops: 0};
+  }
+  let stops = 0, guard = 0;
+  while (d > 1e-6 && guard++ < 3000) {
+    const best = o.gases.filter(g => o.okAt(g, d)).sort((a, b) => b.o2 - a.o2)[0];
+    if (best && best.o2 > gas.o2 && d < d0 - 1e-6) { mark(); gas = best; hold(1); stops++; mark(); continue; }
+    let next = Math.max(0, (Math.ceil(d / o.grid - 1e-6) - 1) * o.grid);
+    if (next < o.last - 1e-6) next = d > o.last + 1e-6 ? o.last : 0;
+    if (ceilingM(s, env) > next + 1e-6) {
+      if (d < d0 - 1e-6) mark();
+      let m = 0; while (ceilingM(s, env) > next + 1e-6 && m < 999) { hold(1); m++; }
+      stops += m; mark();
+    }
+    go(next);
+  }
+  mark(); return {pts, s, stops};
+}
+const $ = id => document.getElementById(id), FT = .3048, KEY = 'dive-planner-1', COL = ['#199e70','#9085e9','#c98500','#d55181','#d3e3e9'];
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), clone = o => JSON.parse(JSON.stringify(o)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const SET = {lo:40, hi:85, asc:9.144, last:1, safety:1, water:'salt', alt:0, sac:17, resP:51.7, end:30.48};
+const PSI = 14.5038, CF = 28.317;
+/* tank = free gas at the rated pressure (litres), wp = rated pressure, sp = start pressure (bar) */
+const TANKS = [['AL80',77.4,3000],['AL63',63,3000],['AL40',40,3000],['LP85',85,2640],['HP100',100,3442],['HP120',120,3442],['2 × AL80',154.8,3000],['2 × LP85',170,2640],['2 × HP100',200,3442],['2 × HP120',240,3442]];
+const G = (id, o2, he, max, deco, k) => ({id, o2, he, max, deco, tank: TANKS[k][1] * CF, wp: TANKS[k][2] / PSI, sp: TANKS[k][2] / PSI}), P = (t, ft, g) => ({t, d: ft * FT, g});
+const PRE = [
+  ['100 ft on air', {pts:[P(0,0),P(2,100,1),P(20,100,1),P(24,15,1),P(27,15,1),P(28,0,1)], gases:[G(1,21,0,1.4,0,0),G(2,32,0,1.4,0,0)]}],
+  ['Multilevel nitrox', {pts:[P(0,0),P(2,90,1),P(12,90,1),P(14,60,1),P(24,60,1),P(26,35,1),P(36,35,1),P(37,15,1),P(40,15,1),P(41,0,1)], gases:[G(1,32,0,1.4,0,4)]}],
+  ['150 ft, one deco gas', {auto:1, pts:[P(0,0),P(3,150,1),P(28,150,1)], gases:[G(1,21,35,1.4,0,8),G(2,50,0,1.6,1,0)]}],
+  ['200 ft trimix', {auto:1, pts:[P(0,0),P(4,200,1),P(24,200,1)], gases:[G(1,18,45,1.4,0,8),G(2,50,0,1.6,1,0),G(3,100,0,1.6,1,2)]}],
+  ['Blank dive', {pts:[P(0,0)], gases:[G(1,21,0,1.4,0,0)]}]];
+const fresh = i => ({v:1, u:'ft', auto:0, ripple:0, set:{...SET}, ...clone(PRE[i][1])});
+/* Plans saved before tanks had pressures. */
+const migrate = x => { x.gases.forEach(g => { if (!g.wp) { const k = {2265: 0, 2832: 4, 5660: 8, 1130: 2}[g.tank]; Object.assign(g, k != null ? G(0, 0, 0, 0, 0, k) : {tank: g.tank, wp: 3000 / PSI, sp: 3000 / PSI}, {id: g.id, o2: g.o2, he: g.he, max: g.max, deco: g.deco}); } }); if (x.set.resP == null) x.set.resP = (x.set.reserve ?? 25) / 100 * 206.8; return x; };
+let S = fresh(0), sel = null, scrub = null, hist = [], fut = [], R = null, drag = null, ndlGas = 1;
+try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 1 && x.pts.length) S = migrate(x); } catch {}
+
+/* ---------- units ---------- */
+const ft = () => S.u === 'ft', D = m => ft() ? m / FT : m, uD = x => ft() ? x * FT : x;
+const r1 = x => String(Math.round(x * 10) / 10), dn = m => { const v = D(m); return r1(Math.abs(v - Math.round(v)) < .06 ? Math.round(v) : v); }, dS = m => dn(m) + (ft() ? ' ft' : ' m');
+const vol = l => ft() ? l / 28.317 : l, volS = l => Math.round(vol(l)).toLocaleString('en-US') + (ft() ? ' cu ft' : ' L'), mn = t => r1(t);
+const pU = b => ft() ? b * PSI : b, unP = x => ft() ? x / PSI : x, pS = b => Math.round(Math.max(0, pU(b))).toLocaleString('en-US') + (ft() ? ' psi' : ' bar'), supply = g => g.tank * g.sp / g.wp;
+const gname = g => g.he > 0 ? `Tx ${r1(g.o2)}/${r1(g.he)}` : g.o2 >= 99.5 ? 'Oxygen' : Math.abs(g.o2 - 21) < .6 ? 'Air' : 'EAN' + r1(g.o2);
+const gasOf = id => S.gases.find(g => g.id === id) || S.gases[0], gcol = g => COL[S.gases.indexOf(g) % COL.length], sw = g => `<span class="sw" style="background:${gcol(g)}"></span>`;
+const env = () => ({ps: ATM * Math.pow(1 - 2.25577e-5 * S.set.alt, 5.25588), w: S.set.water === 'salt' ? .10052 : .09807, lo: S.set.lo / 100, hi: S.set.hi / 100});
+const okAt = (g, d, e = env()) => ppO2(g, d, e) <= g.max + .011;
+const mod = (g, e = env()) => Math.max(0, ((g.max + .011) * ATM / (g.o2 / 100) - e.ps) / e.w);
+const narc = (g, d, e = env()) => Math.max(0, ((e.ps + d * e.w) * (1 - g.he / 100) - e.ps) / e.w);
+const dens = (g, d, e = env()) => (e.ps + d * e.w) / ATM * (g.o2 * 1.429 + g.he * .1786 + (100 - g.o2 - g.he) * 1.251) / 100;
+const flat = (a, b) => Math.abs(a.d - b.d) < .5;
+
+/* ---------- compute ---------- */
+const ascOpts = (g, e) => ({rate: S.set.asc, grid: ft() ? 10 * FT : 3, last: (ft() ? 10 * FT : 3) * S.set.last, safety: +S.set.safety, safeD: ft() ? 15 * FT : 5, gases: S.gases.filter(x => x.deco), gasNow: g, okAt: (x, d) => okAt(x, d, e)});
+function full(pts, e, step) {
+  const last = pts[pts.length - 1];
+  if (!S.auto || pts.length < 2 || last.d < .1) return {pts, n: pts.length, stops: 0};
+  const a = autoAscent(simulate(pts, gasOf, e, step).s, last.t, last.d, ascOpts(gasOf(last.g), e), e);
+  return {pts: pts.concat(a.pts), n: pts.length, stops: a.stops};
+}
+const bottomSeg = pts => { let b = -1; for (let i = 1; i < pts.length; i++) if (flat(pts[i - 1], pts[i]) && pts[i].d > 3 && (b < 0 || pts[i].d >= pts[b].d - .1)) b = i; return b; };
+const shifted = (pts, i, dt) => pts.map((p, j) => j >= i ? {...p, t: p.t + dt} : p);
+/* Longest bottom time that keeps the whole profile free of required stops. */
+function limitFor(base, e) {
+  const i = bottomSeg(base); if (i < 0) return null;
+  const len = base[i].t - base[i - 1].t, ok = L => !simulate(shifted(base, i, L - len), gasOf, e, .5).out.some(o => o.c > 1e-4);
+  if (!ok(.1)) return {i, t: null};
+  if (ok(300)) return {i, t: Infinity};
+  let a = .1, b = 300; while (b - a > .1) { const m = (a + b) / 2; ok(m) ? a = m : b = m; }
+  return {i, t: base[i - 1].t + a, len: a};
+}
+function compute() {
+  const e = env(), f = full(S.pts, e), pts = f.pts, r = simulate(pts, gasOf, e, .2), o = r.out;
+  R = {e, pts, n: f.n, stops: f.stops, ...r, lim: limitFor(S.pts, e)};
+  const last = pts[pts.length - 1];
+  R.end = last.t; R.done = pts.length > 1 && last.d < .1; R.max = Math.max(...pts.map(p => p.d));
+  R.deco = o.some(x => x.c > 1e-4); R.dt = 0; R.vio = [];
+  o.forEach((x, i) => { if (i && x.c > 1e-4) R.dt += x.t - o[i - 1].t; if (x.c > x.d + .08) R.vio.push(x); });
+  R.gf = Math.max(...surfGF(r.s, e));
+  const used = S.gases.map(() => 0); R.low = S.gases.map(() => null); R.out0 = S.gases.map(() => null);
+  o.forEach((x, i) => {
+    if (i) {
+      const y = o[i - 1], k = S.gases.indexOf(gasOf(pts[x.seg].g)), g = S.gases[k];
+      used[k] += (x.t - y.t) * S.set.sac * (e.ps + (x.d + y.d) / 2 * e.w) / ATM;
+      const p = g.sp - used[k] / g.tank * g.wp;
+      if (p < S.set.resP - .01 && R.low[k] == null) R.low[k] = x.t; if (p <= 0 && R.out0[k] == null) R.out0[k] = x.t;
+    }
+    x.p = S.gases.map((g, k) => g.sp - used[k] / g.tank * g.wp);
+  });
+  R.gas = S.gases.map(g => { let t = 0, dt = 0, v = 0; for (let i = 1; i < pts.length; i++) if (gasOf(pts[i].g) === g) { const T = pts[i].t - pts[i - 1].t, a = (pts[i].d + pts[i - 1].d) / 2; t += T; dt += a * T; v += T * S.set.sac * (e.ps + a * e.w) / ATM; } return {g, t, avg: t ? dt / t : 0, v}; });
+}
+const at = t => { const o = R.out; let i = 0; while (i < o.length - 1 && o[i].t < t - 1e-9) i++; return o[i]; };
+
+/* ---------- editing ---------- */
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const mark = () => { hist.push(JSON.stringify(S)); if (hist.length > 80) hist.shift(); fut = []; };
+const change = fn => { mark(); fn(); draw(); };
+function setTime(i, t, from = S.pts) {
+  const p = S.pts, was = from.map(q => q.t); t = Math.max(t, p[i - 1].t + .5);
+  for (let j = i; j < p.length; j++) p[j].t = was[j];
+  const dt = t - was[i]; p[i].t = t;
+  for (let j = i + 1; j < p.length; j++) {
+    if (S.ripple) { p[j].t = was[j] + dt; continue; }
+    const need = Math.min(was[j] - was[j - 1], Math.max(.5, Math.ceil(Math.abs(p[j].d - p[j - 1].d) / S.set.asc * 2) / 2));
+    p[j].t = Math.max(was[j], p[j - 1].t + need);
+  }
+}
+function toManual() { S.pts = clone(R.pts).map(p => (p.t = Math.round(p.t * 10) / 10, p)); S.auto = 0; }
+function toAuto() {
+  let p = S.pts.filter(x => !x.a), k = 0;
+  const deep = Math.max(...p.map(x => x.d));
+  for (let i = 1; i < p.length; i++) if ((flat(p[i - 1], p[i]) && p[i].d > 6.5) || (p[i].d >= deep * .6 && p[i].d > .1)) k = i;
+  if (k) S.pts = p.slice(0, k + 1); S.auto = 1; sel = null;
+}
+function addAfter() {
+  if (sel && sel.k === 's' && sel.i < S.pts.length) {
+    const a = S.pts[sel.i - 1], b = S.pts[sel.i]; if (b.t - a.t < 1) return;
+    S.pts.splice(sel.i, 0, {t: Math.round(a.t + b.t) / 2, d: (a.d + b.d) / 2, g: b.g}); sel = {k: 'p', i: sel.i};
+  } else {
+    const l = S.pts[S.pts.length - 1], one = S.pts.length === 1;
+    S.pts.push({t: l.t + (one ? 2 : 5), d: one ? (ft() ? 60 * FT : 18) : l.d, g: l.g || S.gases[0].id}); sel = {k: 'p', i: S.pts.length - 1};
+  }
+}
+const del = i => { S.pts.splice(i, 1); sel = null; };
+
+/* ---------- chart ---------- */
+const svg = $('chart'); let X, Y, sc = null;
+function scale() {
+  const W = svg.clientWidth, H = svg.clientHeight, u = ft() ? [10,20,50,100] : [3,5,10,20,50], md = D(Math.max(R.max, 9)) * 1.18, mt = Math.max(R.end * 1.2, 10);
+  return {W, H, l: 38, r: 8, t: 14, b: 26, md: uD(md), mt, sd: u.find(s => md / s <= 7) || 100, st: [1,2,5,10,20,30,60,120].find(s => mt / s <= (W > 600 ? 12 : 7)) || 240};
+}
+function chart() {
+  if (!drag || !sc) sc = scale();
+  const {W, H, l, r, t, b, md, mt, sd, st} = sc, pts = R.pts, N = R.n;
+  X = v => l + v / mt * (W - l - r); Y = d => t + d / md * (H - t - b);
+  const pg = f => R.out.map(f).join(' '), bot = H - b; let s = `<defs><pattern id="hx" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#ff7a6b" fill-opacity=".16"/><rect width="2" height="7" fill="#ff7a6b" fill-opacity=".5"/></pattern><clipPath id="cp"><rect x="${l}" y="0" width="${W - l}" height="${bot}"/></clipPath></defs>`;
+  for (let d = 0; uD(d) <= md; d += sd) s += `<path d="M${l} ${Y(uD(d))}H${W - r}" stroke="${d ? '#1b5169' : '#bfe3ef'}" stroke-width="${d ? 1 : 2}"/><text x="${l - 6}" y="${Y(uD(d)) + 4}" text-anchor="end">${d}</text>`;
+  for (let v = 0; v <= mt; v += st) s += `<text x="${X(v)}" y="${H - 8}" text-anchor="middle">${v}</text>`;
+  s += `<text x="${W - r}" y="${bot - 6}" text-anchor="end">${ft() ? 'feet' : 'metres'}, minutes</text><g clip-path="url(#cp)">`;
+  if (R.deco) {
+    s += `<polygon points="${X(0)},${Y(0)} ${pg(o => X(o.t).toFixed(1) + ',' + Y(o.c).toFixed(1))} ${X(R.end)},${Y(0)}" fill="url(#hx)"/>`;
+    let c = '', on = 0; for (const o of R.out) { if (o.c > 1e-4) { c += (on ? 'L' : 'M') + X(o.t).toFixed(1) + ' ' + Y(o.c).toFixed(1); on = 1; } else on = 0; }
+    s += `<path d="${c}" fill="none" stroke="#ff7a6b" stroke-width="1.5"/>`;
+  }
+  const lim = R.lim;
+  if (lim && lim.t && lim.t < mt) {
+    const x = X(lim.t), y0 = Y(S.pts[lim.i].d), right = x > W * .62;
+    s += `<path d="M${x} ${y0 + 5}V${bot - 22}" stroke="#ff7a6b" stroke-width="2" stroke-dasharray="4 4"/><text class="lab" x="${x + (right ? -6 : 6)}" y="${Math.min(bot - 26, y0 + 40)}" ${right ? 'text-anchor="end"' : ''}>No-stop limit ${mn(Math.floor(lim.t * 10) / 10)} min</text>`;
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], q = pts[i], on = sel && sel.k === 's' && sel.i === i, c = gcol(gasOf(q.g)), L = `M${X(a.t)} ${Y(a.d)}L${X(q.t)} ${Y(q.d)}`;
+    s += `<g class="seg" data-s="${i}">${on ? `<path d="${L}" stroke="#e6f3f7" stroke-opacity=".35" stroke-width="16" stroke-linecap="round"/>` : ''}<path d="${L}" stroke="${c}" stroke-width="4" stroke-linecap="round"/><path d="${L}" stroke="transparent" stroke-width="30"/></g>`;
+  }
+  let run = '', prev = null;
+  for (const o of R.out) { if (o.c > o.d + .08) { run += prev ? `L${X(o.t)} ${Y(o.d)}` : `M${X(o.t)} ${Y(o.d)}h.01`; prev = 1; } else prev = null; }
+  if (run) s += `<path d="${run}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" pointer-events="none"/><path d="${run}" fill="none" stroke="#e5392c" stroke-width="6" stroke-linecap="round" pointer-events="none"/>`;
+  s += '</g>';
+  for (let i = 1; i < pts.length;) { // name each run of gas once, on its longest line
+    let j = i, best = i, len = 0; const g = gasOf(pts[i].g);
+    for (; j < pts.length && gasOf(pts[j].g) === g; j++) { const w = Math.hypot(X(pts[j].t) - X(pts[j - 1].t), Y(pts[j].d) - Y(pts[j - 1].d)) * (flat(pts[j], pts[j - 1]) ? 6 : 1); if (w > len) len = w, best = j; }
+    const a = pts[best - 1], q = pts[best], fl = flat(a, q), up = fl && q.d > R.max - 1, tiny = fl && X(q.t) - X(a.t) < 60;
+    if (len > 26) s += `<text class="lab" pointer-events="none" x="${(X(a.t) + X(q.t)) / 2 + (tiny ? 8 : fl ? 0 : q.d > a.d ? 12 : 14)}" y="${(Y(a.d) + Y(q.d)) / 2 + (up ? -11 : tiny ? 25 : fl ? 20 : q.d > a.d ? -4 : 16)}" ${fl && !tiny ? 'text-anchor="middle"' : ''}>${gname(g)}</text>`;
+    i = j;
+  }
+  if (scrub != null && scrub <= mt) { const o = at(scrub); s += `<path d="M${X(o.t)} ${t}V${bot}" stroke="#e6f3f7" stroke-width="1" pointer-events="none"/><circle cx="${X(o.t)}" cy="${Y(o.d)}" r="4" fill="#e6f3f7" pointer-events="none"/>`; }
+  pts.forEach((p, i) => {
+    if (!i) return;
+    const own = i < N, on = sel && sel.k === 'p' && sel.i === i, x = X(p.t), y = Y(p.d);
+    s += `<g class="pt" data-p="${i}" tabindex="0" role="button" aria-label="Point ${i}: ${mn(p.t)} minutes, ${dS(p.d)}. Arrow keys move it."><circle cx="${x}" cy="${y}" r="${own ? 20 : 9}" fill="transparent"/><circle class="dot" cx="${x}" cy="${y}" r="${own ? on ? 10 : 7.5 : 4}" fill="${own ? '#e6f3f7' : '#07344a'}" stroke="${own ? '#07344a' : '#e6f3f7'}" stroke-width="2"/></g>`;
+    if (on) { const y2 = y < 60 ? y + 34 : y - 20; s += `<text class="lab" pointer-events="none" x="${clamp(x, l + 45, W - 62)}" y="${y2}" text-anchor="middle" style="font-size:15px;paint-order:stroke;stroke:#07344a;stroke-width:5px">${mn(p.t)} min, ${dS(p.d)}</text>`; }
+  });
+  const fp = document.activeElement?.dataset?.p; svg.innerHTML = s; tankChart();
+  if (fp) svg.querySelector(`[data-p="${fp}"]`)?.focus();
+}
+const tv = $('tanks');
+function tankChart() {
+  const {W, l, r, mt, st} = sc, H = tv.clientHeight, top = 8, bot = H - 6, act = S.gases.map((g, k) => k).filter(k => R.gas[k].t), mx = Math.max(...(act.length ? act : [0]).map(k => pU(S.gases[k].sp)), pU(S.set.resP)) * 1.06, stp = ft() ? 1000 : 50, y = b => bot - clamp(pU(b), 0, mx) / mx * (bot - top);
+  let s = `<defs><clipPath id="ct"><rect x="${l}" y="0" width="${W - l}" height="${H}"/></clipPath></defs>`;
+  for (let v = 0; v <= mx; v += stp) s += `<path d="M${l} ${y(unP(v))}H${W - r}" stroke="#1b5169"/><text x="${l - 6}" y="${Math.min(H - 3, y(unP(v)) + 4)}" text-anchor="end">${v}</text>`;
+  s += `<path d="M${l} ${y(S.set.resP)}H${W - r}" stroke="#ff7a6b" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${l + 6}" y="${y(S.set.resP) + 16}">Reserve ${pS(S.set.resP)}</text><g clip-path="url(#ct)" fill="none">`;
+  const labs = [];
+  for (const k of act) {
+    const g = S.gases[k], o = R.out; let on = '', was = 0, last = 0;
+    s += `<path d="${o.map((x, i) => (i ? 'L' : 'M') + X(x.t).toFixed(1) + ' ' + y(x.p[k]).toFixed(1)).join('')}" stroke="${gcol(g)}" stroke-width="2" stroke-opacity=".4"/>`;
+    o.forEach((x, i) => { const u = i && gasOf(R.pts[x.seg].g) === g; if (u) { if (!was) on += `M${X(o[i - 1].t).toFixed(1)} ${y(o[i - 1].p[k]).toFixed(1)}`; on += `L${X(x.t).toFixed(1)} ${y(x.p[k]).toFixed(1)}`; last = i; } was = u; });
+    s += `<path d="${on}" stroke="${gcol(g)}" stroke-width="4" stroke-linejoin="round"/>`;
+    labs.push({x: Math.min(X(o[last].t), W - r), y: Math.min(y(o[last].p[k]) + 19, bot - 3), t: `${gname(g)} ${pS(o[last].p[k])}`});
+  }
+  s += '</g>'; labs.sort((a, b) => a.y - b.y).forEach((q, i) => { q.y = Math.max(q.y, 14, i ? labs[i - 1].y + 16 : 0); s += `<text class="lab" x="${q.x}" y="${q.y}" text-anchor="${q.x < 150 ? 'start' : 'end'}" style="paint-order:stroke;stroke:#07344a;stroke-width:4px">${q.t}</text>`; });
+  if (scrub != null && scrub <= mt) s += `<path d="M${X(Math.min(scrub, R.end))} ${top}V${bot}" stroke="#e6f3f7"/>`;
+  tv.innerHTML = s;
+}
+for (const ev of ['pointerdown', 'pointermove']) tv.addEventListener(ev, e => { if (sc && !drag) { scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } });
+const pos = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left - sc.l) / (sc.W - sc.l - sc.r) * sc.mt, (e.clientY - b.top - sc.t) / (sc.H - sc.t - sc.b) * sc.md]; };
+svg.addEventListener('touchstart', e => { if (e.target.closest('.pt')) e.preventDefault(); }, {passive: false});
+svg.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  const [t, d] = pos(e), P0 = e.target.closest('.pt'), s0 = e.target.closest('.seg');
+  drag = {k: P0 ? 'p' : 'x', i: P0 && +P0.dataset.p, seg: s0 && +s0.dataset.s, x: e.clientX, y: e.clientY, t, d, moved: 0};
+  if (P0) { drag.before = JSON.stringify(S); try { svg.setPointerCapture(e.pointerId); } catch {} if (drag.i < R.n) { sel = {k: 'p', i: drag.i}; chart(); panel(); } }
+});
+let raf = 0;
+const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(1); }); };
+svg.addEventListener('pointermove', e => {
+  if (!sc) return;
+  if (!drag) { if (e.pointerType === 'mouse' && R.end) { scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+  const q = pos(e), t = Math.min(q[0], sc.mt * .97), d = Math.min(q[1], sc.md * .96);
+  if (!drag.moved && drag.k === 'p') { drag.moved = 1; if (drag.i >= R.n) toManual(); sel = {k: 'p', i: drag.i}; drag.from = clone(S.pts); }
+  drag.moved = 1;
+  if (drag.k === 'x') { scrub = clamp(t, 0, R.end); chart(); readout(); return; }
+  const o = drag.from[drag.i], snap = sc.mt > 60 ? 1 : .5, sd = ft() ? 5 : 1; delete S.pts[drag.i].a;
+  S.pts[drag.i].d = uD(clamp(Math.round(D(o.d + d - drag.d) / sd) * sd, 0, ft() ? 500 : 150));
+  setTime(drag.i, Math.round((o.t + t - drag.t) / snap) * snap, drag.from); later();
+});
+const up = e => {
+  if (!drag) return; const g = drag; drag = null;
+  if (g.k === 'p' && g.moved) { hist.push(g.before); fut = []; draw(); return; }
+  if (g.k === 'p') { if (g.i >= R.n) sel = {k: 's', i: g.i}; draw(); return; }
+  if (!g.moved && e.type === 'pointerup') { sel = g.seg ? {k: 's', i: g.seg} : null; scrub = clamp(g.t, 0, R.end); }
+  draw();
+};
+svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+svg.addEventListener('keydown', e => {
+  const i = +e.target.closest('.pt')?.dataset.p, m = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key]; if (!i) return;
+  if (m) { e.preventDefault(); change(() => { if (i >= R.n) toManual(); sel = {k: 'p', i}; nudge(i, m[0], m[1]); }); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && i < R.n) { e.preventDefault(); change(() => del(i)); }
+});
+function nudge(i, a, b) { if (a) setTime(i, S.pts[i].t + a); if (b) { const s = ft() ? 5 : 1; S.pts[i].d = uD(clamp(Math.round(D(S.pts[i].d)) + b * s, 0, ft() ? 500 : 150)); } delete S.pts[i].a; }
+
+/* ---------- text and tables ---------- */
+function readout() {
+  const t = scrub ?? (R.lim && S.pts[R.lim.i] ? S.pts[R.lim.i].t : R.end), o = at(Math.min(t, R.end)), g = gasOf(R.pts[Math.min(o.seg, R.pts.length - 1)].g), gf = surfGF(o, R.e);
+  $('read').innerHTML = [['Time', mn(o.t) + ' min'], ['Depth', dS(o.d)], ['Gas', gname(g)], ['ppO2 (oxygen pressure)', ppO2(g, o.d, R.e).toFixed(2)], ['Ceiling', o.c > .05 ? dS(o.c) : 'none'], ...S.gases.map((x, k) => [gname(x) + ' tank', pS(o.p[k])]).filter((_, k) => R.gas[k].t)].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
+  const hi = S.set.hi, top = Math.max(110, ...gf.map(x => x + 10));
+  $('th').textContent = `If you surfaced at ${mn(o.t)} min`;
+  $('tis').innerHTML = `<u style="bottom:${hi / top * 100}%"><span>Your limit, ${hi}%</span></u>` + gf.map(x => `<i class="${x > hi + .5 ? 'over' : ''}" style="height:${Math.max(0, x) / top * 100}%"></i>`).join('');
+  $('tis').setAttribute('aria-label', `Highest tissue would reach ${Math.round(Math.max(...gf))}% of its limit; your setting is ${hi}%`);
+}
+function headline() {
+  const L = R.lim, b = L && S.pts[L.i], left = L && L.t != null ? Math.floor((L.t - b.t) * 10) / 10 : null, cap = L && L.t && isFinite(L.t) ? `leave ${dS(b.d)} by ${mn(Math.floor(L.t))} min` : 'go shallower';
+  if (R.pts.length < 2) return ['Add your first point', 'Tap Add point, then drag it to the depth and time where your descent ends.'];
+  if (R.vio.length) { const v = R.vio.reduce((a, x) => x.c - x.d > a.c - a.d ? x : a); return [`This ascent breaks the ceiling at ${mn(R.vio[0].t)} min`, `The worst point is ${v.d < .1 ? 'at the surface' : 'at ' + dS(v.d)}, where you should still be at ${dS(v.c)} or deeper. Slow the ascent, switch to Auto ascent, or ${cap} to skip required stops.`]; }
+  const dry = R.out0.findIndex(x => x != null);
+  if (dry >= 0) return [`${gname(S.gases[dry])} runs out at ${mn(R.out0[dry])} min`, `Shorten the dive, go shallower, or take a bigger tank or another gas.${R.deco ? ' This dive also needs stops.' : ''}`];
+  if (!R.done) return [`Unfinished: you're still at ${dS(R.pts[R.pts.length - 1].d)}`, `Add points back to the surface, or switch to Auto ascent.${R.deco ? ' This dive already needs stops.' : ''}`];
+  if (R.deco) return [S.auto ? `Deco dive: ${mn(R.stops)} min of stops` : 'Deco dive, and your ascent clears it', `You surface at ${mn(R.end)} min. To skip required stops, ${cap}.`];
+  return [left == null || !isFinite(left) ? 'No-stop dive' : `No-stop dive, ${mn(Math.max(0, left))} min to spare`, b && isFinite(L.t) ? `You could stay at ${dS(b.d)} until ${mn(Math.floor(L.t * 10) / 10)} min on this profile before a stop becomes required.` : 'No stop becomes required on this profile.'];
+}
+function warnings() {
+  const w = [], p = R.pts, e = R.e, add = (c, t) => { if (!w.some(x => x[1] === t)) w.push([c, t]); };
+  if (R.vio.length) add('bad', R.vio.length > 1 ? `Above the ceiling between ${mn(R.vio[0].t)} and ${mn(R.vio[R.vio.length - 1].t)} min.` : `Surfacing at ${mn(R.vio[0].t)} min is above the ceiling.`);
+  let den = null, en = null;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], g = gasOf(b.g), dm = Math.max(a.d, b.d), ds = Math.min(a.d, b.d), T = b.t - a.t, v = (a.d - b.d) / T, x = ppO2(g, dm, e);
+    if (x > g.max + .011) add('bad', `${gname(g)} reaches ppO2 (oxygen pressure) ${x.toFixed(2)} at ${dS(dm)}. Your limit for it is ${g.max}, or ${dS(mod(g, e))}.`);
+    if (ppO2(g, ds, e) < .18) add('bad', `${gname(g)} has too little oxygen to breathe at ${ds < .1 ? 'the surface' : dS(ds)}. Use a richer gas shallow.`);
+    if (v > S.set.asc * 1.05) add('hey', `Ascent from ${dS(a.d)} to ${dS(b.d)} runs at ${dS(v)}/min, faster than your ${dS(S.set.asc)}/min.`);
+    if (!den || dens(g, dm, e) > den[0]) den = [dens(g, dm, e), g, dm];
+    if (!en || narc(g, dm, e) > en[0]) en = [narc(g, dm, e), g, dm];
+    const h = i > 1 && gasOf(a.g);
+    if (h && h !== g && h.he > g.he && (100 - g.o2 - g.he) - (100 - h.o2 - h.he) > (h.he - g.he) / 5 + .01) add('hey', `Switching ${gname(h)} to ${gname(g)} at ${dS(a.d)} raises nitrogen by more than a fifth of the helium drop (counterdiffusion rule of fifths).`);
+  }
+  if (en && en[0] > S.set.end + .3) add('hey', `END (equivalent narcotic depth) is ${dS(en[0])} on ${gname(en[1])} at ${dS(en[2])}. Your limit is ${dS(S.set.end)}.`);
+  if (den && den[0] > 5.2) add(den[0] > 6.2 ? 'bad' : 'hey', `Gas density is ${den[0].toFixed(1)} g/L on ${gname(den[1])} at ${dS(den[2])}. Common guidance is to plan under 5.2 and never pass 6.2.`);
+  if (R.cns > 80) add(R.cns > 100 ? 'bad' : 'hey', `CNS (oxygen toxicity) load is ${Math.round(R.cns)}% of the NOAA single-dive limit.`);
+  R.gas.forEach((x, k) => {
+    if (R.out0[k] != null) add('bad', `${gname(x.g)} runs out at ${mn(R.out0[k])} min. This plan needs ${volS(x.v)} and you start with ${volS(supply(x.g))}.`);
+    else if (R.low[k] != null) add('hey', `${gname(x.g)} drops below your ${pS(S.set.resP)} reserve at ${mn(R.low[k])} min and ends at ${pS(x.g.sp - x.v / x.g.tank * x.g.wp)}.`);
+  });
+  if (!w.length && p.length > 1) add('', 'Oxygen, narcosis, gas density, ascent speed and gas supply are all within your limits.');
+  $('warn').innerHTML = w.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('');
+}
+const chips = id => S.gases.map(g => `<button data-g="${g.id}" aria-pressed="${g.id === id}">${sw(g)}${gname(g)}</button>`).join('');
+function panel() {
+  const el = $('panel'), p = R.pts;
+  if (sel && sel.i >= p.length) sel = null;
+  if (!sel) { el.innerHTML = '<p>Tap a line to set its gas. Tap a point to type exact numbers, or drag it.</p>'; return; }
+  if (sel.k === 's') {
+    const a = p[sel.i - 1], b = p[sel.i], g = gasOf(b.g), T = b.t - a.t, m = Math.max(a.d, b.d), own = sel.i < R.n, v = Math.abs(b.d - a.d) / T;
+    el.innerHTML = `<p>${flat(a, b) ? 'At ' + dS(b.d) : dS(a.d) + ' to ' + dS(b.d) + ', ' + dS(v) + '/min'} for ${mn(T)} min</p>` +
+      (own ? `<div class="row" role="group" aria-label="Gas on this line">${chips(g.id)}</div><div class="row"><button id="pAll">Use from here on</button><button id="pSplit">Split with a point</button></div>` : `<p>On ${gname(g)}. Auto ascent chose this line.</p><div class="row"><button id="pMan">Edit this ascent by hand</button></div>`) +
+      `<p class="mut num">Average depth ${dS((a.d + b.d) / 2)}. At the deepest end: ppO2 (oxygen pressure) ${ppO2(g, m, R.e).toFixed(2)}, END (equivalent narcotic depth) ${dS(narc(g, m, R.e))}, density ${dens(g, m, R.e).toFixed(1)} g/L</p>`;
+  } else {
+    const q = S.pts[sel.i], st = (id, lab, v) => `<label for="${id}">${lab}<span class="stp"><button data-n="${id}-" aria-label="Less">−</button><input id="${id}" type="number" inputmode="decimal" step="any" value="${v}"><button data-n="${id}+" aria-label="More">+</button></span></label>`;
+    el.innerHTML = `<div class="row">${st('pT', 'Run time, min', mn(q.t))}${st('pD', 'Depth, ' + (ft() ? 'ft' : 'm'), dn(q.d))}</div><div class="row"><button id="pDel">Delete point</button></div>`;
+  }
+}
+const num = (v, d, a, b) => { v = parseFloat(v); return isFinite(v) ? clamp(v, a, b) : d; };
+$('panel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const i = sel.i;
+  if (b.dataset.g) change(() => S.pts[i].g = +b.dataset.g);
+  if (b.dataset.n) change(() => { const k = b.dataset.n[2] === '+' ? 1 : -1; b.dataset.n[1] === 'T' ? nudge(i, k, 0) : nudge(i, 0, k); });
+  if (b.id === 'pAll') change(() => { for (let j = i; j < S.pts.length; j++) S.pts[j].g = S.pts[i].g; });
+  if (b.id === 'pSplit') change(addAfter); if (b.id === 'pMan') change(toManual); if (b.id === 'pDel') change(() => del(i));
+});
+$('panel').addEventListener('change', e => { const i = sel.i, v = e.target.value, id = e.target.id; setTimeout(() => change(() => setPt(i, id === 'pT' ? 't' : 'd', v))); });
+function setPt(i, f, v) { const p = S.pts[i]; delete p.a; if (f === 't') setTime(i, num(v, p.t, 0, 999)); if (f === 'd') p.d = uD(num(v, D(p.d), 0, ft() ? 500 : 150)); if (f === 'g') p.g = +v; }
+
+function table() {
+  $('ph').innerHTML = `Tank<br>(${ft() ? 'psi' : 'bar'})`; const tp = p => Math.round(Math.max(0, pU(at(p.t).p[S.gases.indexOf(gasOf(p.g))])));
+  $('dh').innerHTML = `Depth<br>(${ft() ? 'ft' : 'm'})`;
+  $('plan').tBodies[0].innerHTML = R.pts.map((p, i) => !i ? '<tr><td>0</td><td>0</td><td class="mut">Start at the surface</td><td></td><td></td></tr>' : i < R.n
+    ? `<tr><td><input id="t${i}" type="number" inputmode="decimal" step="any" aria-label="Run time of point ${i}" value="${mn(p.t)}"></td><td><input id="d${i}" type="number" inputmode="decimal" step="any" aria-label="Depth of point ${i}" value="${dn(p.d)}"></td><td><select id="g${i}" aria-label="Gas to point ${i}">${S.gases.map(g => `<option value="${g.id}" ${g.id === p.g ? 'selected' : ''}>${gname(g)}</option>`).join('')}</select></td><td>${tp(p)}</td><td><button id="x${i}" aria-label="Delete point ${i}">✕</button></td></tr>`
+    : `<tr><td>${mn(p.t)}</td><td>${dn(p.d)}</td><td>${sw(gasOf(p.g))}${gname(gasOf(p.g))}${flat(p, R.pts[i - 1]) ? `, stop ${mn(p.t - R.pts[i - 1].t)} min` : ''}</td><td>${tp(p)}</td><td></td></tr>`).join('');
+}
+$('plan').addEventListener('change', e => { const {id, value} = e.target; setTimeout(() => change(() => setPt(+id.slice(1), id[0], value))); });
+$('plan').addEventListener('click', e => { const b = e.target.closest('button'); if (b) change(() => del(+b.id.slice(1))); });
+
+const tankOf = g => TANKS.findIndex(([, c, w]) => Math.abs(g.tank / CF - c) < .2 && Math.abs(g.wp * PSI - w) < 5);
+function gases() {
+  $('gases').innerHTML = R.gas.map(({g, t, avg, v}, k) => `<div class="gas" data-k="${k}"><div class="gh"><h3>${sw(g)}${gname(g)}</h3><span class="mut num">Max depth ${Math.floor(D(mod(g)))} ${ft() ? 'ft' : 'm'}</span>${S.gases.length > 1 ? `<button data-rm="${k}" aria-label="Remove ${gname(g)}">✕</button>` : ''}</div>
+<div class="g4"><label>Oxygen %<input id="o2${k}" data-f="o2" type="number" inputmode="decimal" step="any" value="${g.o2}"></label><label>Helium %<input id="he${k}" data-f="he" type="number" inputmode="decimal" step="any" value="${g.he}"></label><label>Max ppO2<input id="mx${k}" data-f="max" type="number" inputmode="decimal" step="any" value="${g.max}"></label><label>Start ${ft() ? 'psi' : 'bar'}<input id="sp${k}" data-f="sp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.sp))}"></label></div>
+<div class="g4 g3"><label>Tank<select id="tt${k}" data-f="type">${TANKS.map(([n, c, w], j) => `<option value="${j}" ${j === tankOf(g) ? 'selected' : ''}>${n}</option>`).join('')}<option value="-1" ${tankOf(g) < 0 ? 'selected' : ''} disabled>Custom size</option></select></label><label>${ft() ? 'Rated cu ft' : 'Water volume, L'}<input id="tk${k}" data-f="tank" type="number" inputmode="decimal" step="any" value="${r1(ft() ? g.tank / CF : g.tank / g.wp)}"></label><label>Rated ${ft() ? 'psi' : 'bar'}<input id="wp${k}" data-f="wp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.wp))}"></label></div>
+<label class="chk" style="display:flex;color:var(--ink)"><input id="dc${k}" type="checkbox" data-f="deco" ${g.deco ? 'checked' : ''}>Auto ascent may switch to it</label>
+<div class="use"><i style="width:${clamp(100 - v / supply(g) * 100, 0, 100)}%;background:${R.low[k] != null ? 'var(--bad)' : gcol(g)}"></i></div><small class="mut num">${t ? `Ends at ${pS(g.sp - v / g.tank * g.wp)}. Uses ${volS(v)} of ${volS(supply(g))} over ${mn(t)} min, averaging ${dS(avg)}` : 'Not used on this dive'}</small></div>`).join('');
+  $('addgas').disabled = S.gases.length > 4;
+  if (!S.gases.some(g => g.id === ndlGas)) ndlGas = S.gases[0].id;
+  $('ng').innerHTML = S.gases.map(g => `<option value="${g.id}" ${g.id === ndlGas ? 'selected' : ''}>${gname(g)}</option>`).join('');
+}
+$('gases').addEventListener('change', e => {
+  const g = S.gases[+e.target.closest('.gas').dataset.k], f = e.target.dataset.f, v = e.target.value, c = e.target.checked;
+  setTimeout(() => change(() => {
+    if (f === 'o2') { g.o2 = num(v, g.o2, 5, 100); g.he = Math.min(g.he, 100 - g.o2); }
+    if (f === 'he') { g.he = num(v, g.he, 0, 95); g.o2 = Math.min(g.o2, 100 - g.he); }
+    if (f === 'max') g.max = num(v, g.max, .5, 1.6); if (f === 'sp') g.sp = unP(num(v, pU(g.sp), 0, ft() ? 5000 : 350));
+    if (f === 'type') { const full = Math.abs(g.sp - g.wp) < 1, [, c, w] = TANKS[+v]; g.tank = c * CF; g.wp = w / PSI; if (full) g.sp = g.wp; }
+    if (f === 'tank') g.tank = ft() ? num(v, g.tank / CF, 1, 2000) * CF : num(v, g.tank / g.wp, .5, 300) * g.wp;
+    if (f === 'wp') { const w = unP(num(v, pU(g.wp), ft() ? 500 : 35, ft() ? 5000 : 350)); if (!ft()) g.tank *= w / g.wp; g.wp = w; }
+    if (f === 'deco') g.deco = +c;
+  }));
+});
+$('gases').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) change(() => { const g = S.gases.splice(+b.dataset.rm, 1)[0]; S.pts.forEach(p => { if (p.g === g.id) p.g = S.gases[0].id; }); }); });
+$('addgas').onclick = () => change(() => { const id = Math.max(...S.gases.map(g => g.id)) + 1; S.gases.push(S.gases.some(g => g.o2 === 50) ? G(id, 100, 0, 1.6, 1, 1130) : G(id, 50, 0, 1.6, 1, 2265)); });
+$('ng').onchange = e => { ndlGas = +e.target.value; ndl(); };
+
+function ndl() {
+  const g = gasOf(ndlGas), e = R.e, rows = (ft() ? [40,50,60,70,80,90,100,110,120,130] : [12,15,18,21,24,27,30,33,36,40]).map(x => {
+    const d = uD(x); if (!okAt(g, d, e)) return [x, null];
+    const s = newTissue(e), T = d / 18.29; load(s, 0, d, T, g, e); let t = T;
+    while (t < 200 && ceilingM(s, e) <= 1e-4) { load(s, d, d, .25, g, e); t += .25; }
+    return [x, t];
+  }), top = Math.min(200, Math.max(...rows.map(r => r[1] || 0)));
+  $('ndl').innerHTML = rows.map(([x, t]) => `<div><span>${x} ${ft() ? 'ft' : 'm'}</span>${t == null ? '<span class="mut">Deeper than this gas allows</span><b></b>' : `<i style="width:${t / top * 100}%"></i><b>${t >= 200 ? '200+' : Math.floor(t)} min</b>`}</div>`).join('');
+}
+function stats() {
+  const deep = R.max, avg = R.gas.reduce((a, x) => a + x.avg * x.t, 0) / (R.end || 1), hot = R.pts.some((p, i) => i && ppO2(gasOf(p.g), Math.max(p.d, R.pts[i - 1].d), R.e) > 1.615);
+  $('stats').innerHTML = [[mn(R.end) + ' min', 'total run time'], [dS(deep), 'deepest, averaging ' + dS(avg)], [R.dt ? mn(R.dt) + ' min' : 'None', 'time with a ceiling overhead'], [hot ? 'Over 1.6' : Math.round(R.cns) + '%', hot ? 'oxygen pressure is past the CNS table' : 'CNS (oxygen toxicity) load, ' + Math.round(R.otu) + ' OTU (lung units)'], [R.done ? Math.max(0, Math.round(R.gf)) + '%' : '–', 'of the raw tissue limit on surfacing']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
+}
+function sets() {
+  const s = S.set, n = (k, lab, v) => `<label>${lab}<input id="s-${k}" data-k="${k}" type="number" inputmode="decimal" step="any" value="${v}"></label>`, o = (k, lab, a) => `<label>${lab}<select id="s-${k}" data-k="${k}">${a.map(([v, t]) => `<option value="${v}" ${String(v) === String(k === 'u' ? S.u : k === 'cons' ? s.lo + '/' + s.hi : s[k]) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const known = ['30/70','40/85','50/85','100/100'], cur = s.lo + '/' + s.hi;
+  $('gset').innerHTML = n('sac', `SAC (surface air consumption), ${ft() ? 'cu ft' : 'L'}/min`, ft() ? Math.round(vol(s.sac) * 100) / 100 : r1(s.sac)) + n('resP', `Reserve pressure, ${ft() ? 'psi' : 'bar'}`, Math.round(pU(s.resP)));
+  $('sets').innerHTML = o('u', 'Units', [['ft', 'Feet, cu ft'], ['m', 'Metres, litres']]) +
+    o('cons', 'Conservatism', [['30/70', 'High, 30/70'], ['40/85', 'Medium, 40/85'], ['50/85', 'Lower, 50/85'], ['100/100', 'None, raw model'], ...(known.includes(cur) ? [] : [[cur, 'Custom, ' + cur]])]) +
+    n('lo', 'GF low (gradient factor, deep) %', s.lo) + n('hi', 'GF high (gradient factor, surface) %', s.hi) + n('asc', `Ascent speed, ${ft() ? 'ft' : 'm'}/min`, dn(s.asc)) +
+    o('last', 'Shallowest deco stop', ft() ? [[1, '10 ft'], [2, '20 ft']] : [[1, '3 m'], [2, '6 m']]) + o('safety', 'Safety stop on auto ascent', [[1, '3 min at ' + (ft() ? '15 ft' : '5 m')], [0, 'Off']]) + o('water', 'Water', [['salt', 'Salt'], ['fresh', 'Fresh']]) +
+    n('alt', `Altitude, ${ft() ? 'ft' : 'm'}`, Math.round(D(s.alt))) + n('end', `Narcotic depth limit, ${ft() ? 'ft' : 'm'}`, dn(s.end));
+}
+for (const box of ['sets', 'gset']) $(box).addEventListener('change', e => { const k = e.target.dataset.k, v = e.target.value; setTimeout(() => change(() => {
+  const s = S.set;
+  if (k === 'u') S.u = v; else if (k === 'cons') [s.lo, s.hi] = v.split('/').map(Number); else if (k === 'water') s.water = v; else if (k === 'last' || k === 'safety') s[k] = +v;
+  else if (k === 'lo' || k === 'hi') { s[k] = num(v, s[k], 10, 100); if (s.lo > s.hi) k === 'lo' ? s.hi = s.lo : s.lo = s.hi; }
+  else if (k === 'asc') s.asc = uD(num(v, D(s.asc), 1, 100)); else if (k === 'alt') s.alt = uD(num(v, D(s.alt), 0, ft() ? 15000 : 4500));
+  else if (k === 'sac') s.sac = num(v, vol(s.sac), .1, 100) * (ft() ? 28.317 : 1); else if (k === 'resP') s.resP = unP(num(v, pU(s.resP), 0, ft() ? 3000 : 200)); else if (k === 'end') s.end = uD(num(v, D(s.end), 0, 500));
+})); });
+
+/* ---------- buttons ---------- */
+$('undo').onclick = () => { if (hist.length) { fut.push(JSON.stringify(S)); S = JSON.parse(hist.pop()); sel = null; draw(); } };
+$('redo').onclick = () => { if (fut.length) { hist.push(JSON.stringify(S)); S = JSON.parse(fut.pop()); sel = null; draw(); } };
+$('man').onclick = () => { if (S.auto) change(toManual); }; $('aut').onclick = () => { if (!S.auto && S.pts.length > 1) change(toAuto); };
+$('add').onclick = () => change(addAfter); $('next').onclick = () => change(() => { sel = null; addAfter(); });
+$('fit').onclick = () => { const L = R.lim; if (L && L.t && isFinite(L.t)) change(() => { const dt = Math.floor(L.t * 2) / 2 - S.pts[L.i].t; S.pts = shifted(S.pts, L.i, dt); sel = {k: 'p', i: L.i}; scrub = null; }); };
+$('ripple').onchange = e => { S.ripple = +e.target.checked; save(); };
+$('pre').innerHTML = PRE.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
+$('pre').onclick = e => { const b = e.target.closest('button'); if (b) { change(() => { const {u, set, ripple} = S; S = {...fresh(+b.dataset.i), u, set, ripple}; sel = scrub = null; }); scrollTo({top: 0}); } };
+$('copy').onclick = async e => {
+  const t = [headline()[0], `Buhlmann ZHL-16C, gradient factors ${S.set.lo}/${S.set.hi}, ${S.set.water} water, altitude ${dS(S.set.alt)}`, '', 'Run time\tDepth\tGas\tTank', ...R.pts.map((p, i) => `${mn(p.t)} min\t${dS(p.d)}\t${i ? gname(gasOf(p.g)) + '\t' + pS(at(p.t).p[S.gases.indexOf(gasOf(p.g))]) : 'start'}`), '', ...R.gas.filter(x => x.t).map(x => `${gname(x.g)}: ${volS(x.v)}, ${pS(x.g.sp)} down to ${pS(x.g.sp - x.v / x.g.tank * x.g.wp)}, average ${dS(x.avg)}`), `CNS ${Math.round(R.cns)}%`].join('\n');
+  const b = e.currentTarget; try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch { b.textContent = "Couldn't copy"; } setTimeout(() => b.textContent = 'Copy plan as text', 1600);
+};
+function draw(live) {
+  compute(); const id = document.activeElement?.id, [h, s] = headline();
+  $('head').textContent = h; $('sub').textContent = s; chart(); readout(); panel(); stats(); warnings();
+  $('man').setAttribute('aria-pressed', !S.auto); $('aut').setAttribute('aria-pressed', !!S.auto); $('ripple').checked = !!S.ripple;
+  if (live) return;
+  $('undo').disabled = !hist.length; $('redo').disabled = !fut.length; $('fit').disabled = !(R.lim && R.lim.t && isFinite(R.lim.t));
+  table(); gases(); sets(); ndl(); save();
+  if (id && document.activeElement?.id !== id) $(id)?.focus({preventScroll: true});
+}
+const start = d => { if (d && d.S) S = migrate(d.S); draw(); new ResizeObserver(() => { if (!drag && R) chart(); }).observe(svg); };
+window.claude?.hot?.snapshot?.(() => ({S}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}</script><script>if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
+</body></html>
