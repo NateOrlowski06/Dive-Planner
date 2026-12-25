@@ -80,7 +80,7 @@ details{border-top:1px solid var(--line);margin-top:14px}summary{min-height:48px
 table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;font-size:13px;color:var(--mut);padding:4px}td{padding:5px 4px;border-top:1px solid var(--line)}#plan input,#plan select{padding:0 8px}#plan td:last-child{width:50px}#plan td button{padding:0;width:46px}
 </style>
 <section id="p-chart"><div id="cbox"><div class="cw"><svg id="chart" role="group" aria-label="Depth against time"></svg><div id="hit"></div></div></div>
-<div id="quick"><h2 style="font-size:24px;margin:18px 0 14px">How deep, how long?</h2><div class="g2"><label class="f"><span id="qdl"></span><input id="qd" type="number" inputmode="decimal"></label><label class="f">Bottom time, min<input id="qt" type="number" inputmode="decimal"></label></div><button class="go nx" id="qgo">Draw it</button></div>
+<div id="quick"><h2 style="font-size:24px;margin:18px 0 14px">How deep, how long?</h2><div class="g3"><label class="f"><span id="qdl"></span><input id="qd" type="number" inputmode="decimal"></label><label class="f">Bottom time, min<input id="qt" type="number" inputmode="decimal"></label><label class="f"><span id="qsl"></span><input id="qs" type="number" inputmode="decimal"></label></div><p class="mut" style="margin-top:10px">Bottom time starts when you reach depth.</p><button class="go nx" id="qgo">Draw it</button></div>
 <div id="prof"><div class="figs num" id="read"></div><div id="panel"></div><details><summary>Type the points instead</summary><div><table id="plan" class="num"><thead><tr><th>Minutes</th><th id="dh"></th><th>Gas</th><th></th></tr></thead><tbody></tbody></table></div></details></div>
 <div id="asc"><div class="figs num" id="afig"></div><div id="actl"></div><details><summary>Ascent settings</summary><div id="aset"></div></details><details id="tdet"><summary>Tissue loading</summary><div>
 <style>#tis{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;height:150px;align-items:end;position:relative;border-bottom:1px solid var(--mut);margin-top:10px}#tis i{display:block;background:var(--act);border-radius:3px 3px 0 0}#tis i.over{background:var(--bad)}#tis u{position:absolute;left:0;right:0;border-top:2px dashed var(--bad);text-decoration:none}#tis u span{position:absolute;right:0;bottom:3px;font-size:13px;background:var(--bg);padding:0 3px}</style>
@@ -96,7 +96,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;fon
 <section id="p-plan"><h2 id="head"></h2><div id="chks"></div><div class="figs num" id="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0;border-block:1px solid var(--line)"></div>
 <table id="sch" class="num"><thead><tr><th>Minutes</th><th id="sdh"></th><th>Do this</th><th id="sph"></th></tr></thead><tbody></tbody></table>
 <div class="row" style="margin-top:14px"><button id="copy">Copy plan</button><button id="dup">Duplicate dive</button></div>
-<details><summary>No-stop limits by depth</summary><div><select id="ng" aria-label="Gas for the limits"></select><div id="ndl" class="num"></div></div></details>
+<details><summary>No-stop limits by depth</summary><div><select id="ng" aria-label="Gas for the limits"></select><div id="ndl" class="num"></div><p class="mut" style="margin-top:10px">Bottom time in minutes, not counting the descent.</p></div></details>
 <details><summary>What this does and doesn't cover</summary><div class="mut"><p>Stops come from the Bühlmann ZHL-16C model, run along your exact lines, descent and ascent included.</p><p style="margin-top:8px">It assumes the first dive of the day, open circuit, tissues settled at your altitude, and one steady breathing rate. It leaves out bailout, lost gas, and BCD or drysuit gas.</p></div></details>
 <p class="mut" style="margin-top:14px">Study tool, not tested on real dives. Check any plan against your computer and established planning software.</p></section>
 <button class="go nx" id="next"></button>
@@ -183,39 +183,47 @@ function autoAscent(s0, t0, d0, o, env) {
   const go = to => { const dt = (d - to) / o.rate, n = Math.ceil(dt / .25) || 1;
     for (let i = 0; i < n; i++) { load(s, d + (to - d) * i / n, d + (to - d) * (i + 1) / n, dt / n, gas, env); ceilingM(s, env); }
     t += dt; d = to; };
-  const mark = () => { const l = pts[pts.length - 1]; if (!l || t - l.t > 1e-6) pts.push({t, d, g: gas.id, a: 1}); };
+  const mark = () => {
+    const l = pts[pts.length - 1], k = pts[pts.length - 2];
+    if (l && k && l.g === gas.id && Math.abs(l.d - d) < 1e-6 && Math.abs(k.d - d) < 1e-6) { l.t = t; return; } // one stop, one line
+    if (!l || t - l.t > 1e-6) pts.push({t, d, g: gas.id, a: 1}); };
   const hold = m => { load(s, d, d, m, gas, env); ceilingM(s, env); t += m; };
-  if (ceilingM(s, env) <= 1e-6) {
+  const clear = ceilingM(s, env) <= 1e-6;
+  if (clear || o.light) {
     if (o.safety && d > o.safeD + 1) { go(o.safeD); mark(); hold(3); mark(); }
     go(0); mark(); return {pts, s, stops: 0};
   }
-  let stops = 0, guard = 0;
+  let stops = 0, guard = 0, shallow = 0; // shallow = stop minutes at 20 ft or less
   while (d > 1e-6 && guard++ < 3000) {
     const best = o.gases.filter(g => o.okAt(g, d)).sort((a, b) => b.o2 - a.o2)[0];
-    if (best && best.o2 > gas.o2 && d < d0 - 1e-6) { mark(); gas = best; hold(1); stops++; mark(); continue; }
+    if (best && best.o2 > gas.o2 && d < d0 - 1e-6) { mark(); gas = best; hold(1); stops++; if (d < 6.2) shallow++; mark(); continue; }
     let next = Math.max(0, (Math.ceil(d / o.grid - 1e-6) - 1) * o.grid);
     if (next < o.last - 1e-6) next = d > o.last + 1e-6 ? o.last : 0;
     if (ceilingM(s, env) > next + 1e-6) {
       if (d < d0 - 1e-6) mark();
       let m = 0; while (ceilingM(s, env) > next + 1e-6 && m < 999) { hold(1); m++; }
-      stops += m; mark();
+      stops += m; if (d < 6.2) shallow += m; mark();
     }
+    /* With safety stops on, a short deco stop is held to 3 minutes, so a longer dive never gets less time than a shorter one. */
+    if (next === 0 && stops && o.safety && shallow < 3) { if (d < d0 - 1e-6) mark(); hold(3 - shallow); stops += 3 - shallow; shallow = 3; mark(); }
     go(next);
   }
-  mark(); return {pts, s, stops};
+  mark();
+  if (!stops && o.safety && d0 > o.safeD + 1) return autoAscent(s0, t0, d0, {...o, light: 1}, env); // ceiling cleared on the way up: plain safety stop
+  return {pts, s, stops};
 }
 const $ = id => document.getElementById(id), FT = .3048, KEY = 'dive-planner-1', LIB = 'dive-planner-lib', COL = ['#199e70','#9085e9','#c98500','#d55181','#d3e3e9'];
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), clone = o => JSON.parse(JSON.stringify(o)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const SET = {lo:40, hi:85, asc:9.144, last:1, safety:1, water:'salt', alt:0, sac:17, resP:51.7, end:30.48};
+const SET = {lo:40, hi:85, asc:9.144, desc:6.096, last:1, safety:1, water:'salt', alt:0, sac:17, resP:51.7, end:30.48};
 const PSI = 14.5038, CF = 28.317;
 /* tank = free gas at the rated pressure (litres), wp = rated pressure, sp = start pressure (bar) */
 const TANKS = [['AL80',77.4,3000],['AL63',63,3000],['AL40',40,3000],['LP85',85,2640],['HP100',100,3442],['HP120',120,3442],['2 × AL80',154.8,3000],['2 × LP85',170,2640],['2 × HP100',200,3442],['2 × HP120',240,3442]];
 const G = (id, o2, he, max, deco, k) => ({id, o2, he, max, deco, tank: TANKS[k][1] * CF, wp: TANKS[k][2] / PSI, sp: TANKS[k][2] / PSI}), P = (t, ft, g) => ({t, d: ft * FT, g});
 const PRE = [
-  ['100 ft, air', {pts:[P(0,0),P(2,100,1),P(20,100,1),P(24,15,1),P(27,15,1),P(28,0,1)], gases:[G(1,21,0,1.4,0,0),G(2,32,0,1.4,0,0)]}],
-  ['Multilevel, nitrox', {pts:[P(0,0),P(2,90,1),P(12,90,1),P(14,60,1),P(24,60,1),P(26,35,1),P(36,35,1),P(37,15,1),P(40,15,1),P(41,0,1)], gases:[G(1,32,0,1.4,0,4)]}],
-  ['150 ft, deco gas', {auto:1, pts:[P(0,0),P(3,150,1),P(28,150,1)], gases:[G(1,21,35,1.4,0,8),G(2,50,0,1.6,1,0)]}],
-  ['200 ft, trimix', {auto:1, pts:[P(0,0),P(4,200,1),P(24,200,1)], gases:[G(1,18,45,1.4,0,8),G(2,50,0,1.6,1,0),G(3,100,0,1.6,1,2)]}]];
+  ['100 ft, air', {pts:[P(0,0),P(5,100,1),P(20,100,1),P(24,15,1),P(27,15,1),P(28,0,1)], gases:[G(1,21,0,1.4,0,0),G(2,32,0,1.4,0,0)]}],
+  ['Multilevel, nitrox', {pts:[P(0,0),P(4.5,90,1),P(12,90,1),P(14,60,1),P(24,60,1),P(26,35,1),P(36,35,1),P(37,15,1),P(40,15,1),P(41,0,1)], gases:[G(1,32,0,1.4,0,4)]}],
+  ['150 ft, deco gas', {auto:1, pts:[P(0,0),P(7.5,150,1),P(28,150,1)], gases:[G(1,21,35,1.4,0,8),G(2,50,0,1.6,1,0)]}],
+  ['200 ft, trimix', {auto:1, pts:[P(0,0),P(10,200,1),P(24,200,1)], gases:[G(1,18,45,1.4,0,8),G(2,50,0,1.6,1,0),G(3,100,0,1.6,1,2)]}]];
 const fresh = i => ({v:1, u:'ft', auto:0, ripple:0, set:{...SET}, ...clone(PRE[i][1])});
 /* Plans saved before tanks had pressures. */
 const migrate = x => { x.gases.forEach(g => { if (!g.wp) { const k = {2265: 0, 2832: 4, 5660: 8, 1130: 2}[g.tank]; Object.assign(g, k != null ? G(0, 0, 0, 0, 0, k) : {tank: g.tank, wp: 3000 / PSI, sp: 3000 / PSI}, {id: g.id, o2: g.o2, he: g.he, max: g.max, deco: g.deco}); } }); if (x.set.resP == null) x.set.resP = (x.set.reserve ?? 25) / 100 * 206.8; return x; };
@@ -248,7 +256,9 @@ const shifted = (pts, i, dt) => pts.map((p, j) => j >= i ? {...p, t: p.t + dt} :
 /* Longest bottom time that keeps the whole profile free of required stops. */
 function limitFor(base, e) {
   const i = bottomSeg(base); if (i < 0) return null;
-  const len = base[i].t - base[i - 1].t, ok = L => !simulate(shifted(base, i, L - len), gasOf, e, .5).out.some(o => o.c > 1e-4);
+  /* Slower tissues keep loading as you leave the bottom, so an auto dive is tested with its ascent too. */
+  const z = base[base.length - 1], all = S.auto && z.d > .1 ? base.concat({t: z.t + z.d / S.set.asc, d: 0, g: z.g}) : base;
+  const len = base[i].t - base[i - 1].t, ok = L => !simulate(shifted(all, i, L - len), gasOf, e, .5).out.some(o => o.c > 1e-4);
   if (!ok(.1)) return {i, t: null};
   if (ok(300)) return {i, t: Infinity};
   let a = .1, b = 300; while (b - a > .1) { const m = (a + b) / 2; ok(m) ? a = m : b = m; }
@@ -283,12 +293,27 @@ const change = fn => { mark(); fn(); cur().at = Date.now(); draw(); };
 function setTime(i, t, from = S.pts) {
   const p = S.pts, was = from.map(q => q.t); t = Math.max(t, p[i - 1].t + .5);
   for (let j = i; j < p.length; j++) p[j].t = was[j];
-  const dt = t - was[i]; p[i].t = t;
+  const dt = t - was[i]; p[i].t = t; settle(i, dt, was);
+}
+function settle(i, dt, was) { // later points stay put until pushed, or ride along if asked
+  const p = S.pts;
   for (let j = i + 1; j < p.length; j++) {
     if (S.ripple) { p[j].t = was[j] + dt; continue; }
-    const need = Math.min(was[j] - was[j - 1], Math.max(.5, Math.ceil(Math.abs(p[j].d - p[j - 1].d) / S.set.asc * 2) / 2));
+    const need = flat(p[j], p[j - 1]) ? was[j] - was[j - 1] : Math.min(was[j] - was[j - 1], Math.max(.5, Math.ceil(Math.abs(p[j].d - p[j - 1].d) / S.set.asc * 2) / 2));
     p[j].t = Math.max(was[j], p[j - 1].t + need);
   }
+}
+/* Slide the line into point i: both its dots move together. The start of the dive and dots at the surface keep their depth. */
+function moveLine(i, dt, dd, from) {
+  const p = S.pts, was = from.map(q => q.t), sd = ft() ? 5 : 1, mx = ft() ? 500 : 150, ends = i > 1 ? [i - 1, i] : [i], deep = ends.filter(j => from[j].d > .1);
+  was.forEach((t, j) => { p[j].t = t; p[j].d = from[j].d; });
+  dt = Math.max(dt, was[ends[0] - 1] + .5 - was[ends[0]]); ends.forEach(j => { p[j].t = was[j] + dt; });
+  if (dd && deep.length) {
+    const ref = D(from[deep[deep.length - 1]].d), ds = deep.map(j => D(from[j].d));
+    const v = clamp(Math.round((ref + dd) / sd) * sd - ref, sd - Math.min(...ds), mx - Math.max(...ds));
+    deep.forEach(j => { p[j].d = uD(D(from[j].d) + v); });
+  }
+  ends.forEach(j => delete p[j].a); settle(i, dt, was);
 }
 function toManual() { S.pts = clone(R.pts).map(p => (p.t = Math.round(p.t * 100) / 100, p)); S.auto = 0; }
 function toAuto() {
@@ -303,7 +328,7 @@ function addAfter() {
     S.pts.splice(sel.i, 0, {t: Math.round(a.t + b.t) / 2, d: (a.d + b.d) / 2, g: b.g}); sel = {k: 'p', i: sel.i};
   } else {
     const l = S.pts[S.pts.length - 1], one = S.pts.length === 1;
-    S.pts.push({t: l.t + (one ? 2 : 5), d: one ? (ft() ? 60 * FT : 18) : l.d, g: l.g || S.gases[0].id}); sel = {k: 'p', i: S.pts.length - 1};
+    S.pts.push({t: l.t + (one ? 3 : 5), d: one ? (ft() ? 60 * FT : 18) : l.d, g: l.g || S.gases[0].id}); sel = {k: 'p', i: S.pts.length - 1};
   }
 }
 const del = i => { S.pts.splice(i, 1); sel = null; };
@@ -311,7 +336,7 @@ const del = i => { S.pts.splice(i, 1); sel = null; };
 /* ---------- chart ---------- */
 const svg = $('chart'); let X, Y, sc = null;
 function scale(el = svg) {
-  const W = el.clientWidth, H = el.clientHeight, u = ft() ? [10,20,50,100] : [3,5,10,20,50], md = D(Math.max(R.max, 9)) * 1.18, mt = Math.max(R.end * 1.2, 10);
+  const W = el.clientWidth, H = el.clientHeight, u = ft() ? [10,20,50,100] : [3,5,10,20,50], md = D(Math.max(R.max, 9)) * 1.25, mt = Math.max(R.end * 1.2, 10);
   return {W, H, l: 38, r: 8, t: 14, b: 26, md: uD(md), mt, sd: u.find(s => md / s <= 7) || 100, st: [1,2,5,10,20,30,60,120].find(s => mt / s <= (W > 600 ? 12 : 7)) || 240};
 }
 function chart() {
@@ -320,9 +345,9 @@ function chart() {
   const {W, H, l, r, t, b, md, mt, sd, st} = sc, pts = R.pts, N = R.n;
   X = v => l + v / mt * (W - l - r); Y = d => t + d / md * (H - t - b);
   const pg = f => R.out.map(f).join(' '), bot = H - b; let s = `<defs><pattern id="hx" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#ff7a6b" fill-opacity=".16"/><rect width="2" height="7" fill="#ff7a6b" fill-opacity=".5"/></pattern><clipPath id="cp"><rect x="${l}" y="0" width="${W - l}" height="${bot}"/></clipPath></defs>`;
-  for (let d = 0; uD(d) <= md; d += sd) s += `<path d="M${l} ${Y(uD(d))}H${W - r}" stroke="${d ? '#1b5169' : '#bfe3ef'}" stroke-width="${d ? 1 : 2}"/><text x="${l - 6}" y="${Y(uD(d)) + 4}" text-anchor="end">${d}</text>`;
-  for (let v = 0; v <= mt; v += st) s += `<text x="${X(v)}" y="${H - 8}" text-anchor="middle">${v}</text>`;
-  s += `<text x="${W - r}" y="${bot - 6}" text-anchor="end">${ft() ? 'feet' : 'metres'}, minutes</text><g clip-path="url(#cp)">`;
+  for (let d = 0; uD(d) <= md; d += sd) s += `<path d="M${l} ${Y(uD(d))}H${W - r}" stroke="${d ? '#1b5169' : '#bfe3ef'}" stroke-width="${d ? 1 : 2}"/><text x="${l - 6}" y="${Y(uD(d)) + 4}" text-anchor="end">${d || '0 ' + S.u}</text>`;
+  for (let v = 0; v <= mt; v += st) s += `<text x="${X(v)}" y="${H - 8}" text-anchor="middle">${v || '0 min'}</text>`;
+  s += '<g clip-path="url(#cp)">';
   if (R.deco) {
     s += `<polygon points="${X(0)},${Y(0)} ${pg(o => X(o.t).toFixed(1) + ',' + Y(o.c).toFixed(1))} ${X(R.end)},${Y(0)}" fill="url(#hx)"/>`;
     let c = '', on = 0; for (const o of R.out) { if (o.c > 1e-4) { c += (on ? 'L' : 'M') + X(o.t).toFixed(1) + ' ' + Y(o.c).toFixed(1); on = 1; } else on = 0; }
@@ -330,8 +355,8 @@ function chart() {
   }
   const lim = R.lim;
   if (lim && lim.t && lim.t < mt) {
-    const x = X(lim.t), y0 = Y(S.pts[lim.i].d), right = x > W * .62;
-    s += `<path d="M${x} ${y0 + 5}V${bot - 22}" stroke="#ff7a6b" stroke-width="2" stroke-dasharray="4 4"/><text class="lab" x="${x + (right ? -6 : 6)}" y="${Math.min(bot - 26, y0 + 40)}" ${right ? 'text-anchor="end"' : ''}>No-stop limit ${mn(Math.floor(lim.t * 10) / 10)} min</text>`;
+    const x = X(lim.t), y0 = Y(S.pts[lim.i].d), right = x + 130 > W;
+    s += `<path d="M${x} ${y0 + 5}V${y0 + 30}" stroke="#ff7a6b" stroke-width="2" stroke-dasharray="4 4"/><text class="lab" x="${x + (right ? -6 : 6)}" y="${y0 + 26}" ${right ? 'text-anchor="end"' : ''}>Leave by ${mn(Math.floor(lim.t * 10) / 10)} min</text>`;
   }
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], q = pts[i], on = sel && sel.k === 's' && sel.i === i, c = gcol(gasOf(q.g)), L = `M${X(a.t)} ${Y(a.d)}L${X(q.t)} ${Y(q.d)}`;
@@ -349,6 +374,10 @@ function chart() {
     i = j;
   }
   if (scrub != null && scrub <= mt) { const o = at(scrub); s += `<path d="M${X(o.t)} ${t}V${bot}" stroke="#e6f3f7" stroke-width="1" pointer-events="none"/><circle cx="${X(o.t)}" cy="${Y(o.d)}" r="4" fill="#e6f3f7" pointer-events="none"/>`; }
+  if (drag && drag.k === 's' && drag.moved) {
+    const a = pts[drag.i - 1], q = pts[drag.i];
+    s += `<text class="lab" pointer-events="none" x="${clamp((X(a.t) + X(q.t)) / 2, l + 70, W - 75)}" y="${Math.max(24, (Y(a.d) + Y(q.d)) / 2 - 32)}" text-anchor="middle" style="font-size:15px;paint-order:stroke;stroke:#07344a;stroke-width:5px">${flat(a, q) ? dS(q.d) : dn(a.d) + ' to ' + dS(q.d)}, ${mn(a.t)} to ${mn(q.t)} min</text>`;
+  }
   pts.forEach((p, i) => {
     if (!i) return;
     const own = i < N, on = sel && sel.k === 'p' && sel.i === i, x = X(p.t), y = Y(p.d);
@@ -388,37 +417,41 @@ const segDist = (x, y, a, b) => { const x0 = X(a.t), y0 = Y(a.d), vx = X(b.t) - 
 function find(e) {
   const b = hit.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, o = {p: 0, pd: 1e9, s: 0, sd: 20};
   R.pts.forEach((p, i) => { if (!i) return; const v = Math.hypot(x - X(p.t), y - Y(p.d)); if (v < (i < R.n ? 34 : 14) && v < o.pd) { o.p = i; o.pd = v; } const w = segDist(x, y, R.pts[i - 1], p); if (w < o.sd) { o.s = i; o.sd = w; } });
+  /* Between two dots the line wins; close to a dot, the dot does. */
+  if (o.s && o.s < R.n && o.sd < 16) { const a = R.pts[o.s - 1], b = R.pts[o.s], len = Math.hypot(X(b.t) - X(a.t), Y(b.d) - Y(a.d)); o.line = !o.p || (o.sd < 12 && (o.pd > 26 || (o.pd > 14 && o.pd > .4 * len))); }
   return o;
 }
-hit.addEventListener('touchstart', e => { if (e.touches.length === 1 && find(e.touches[0]).p) e.preventDefault(); }, {passive: false});
-hit.addEventListener('touchmove', e => { if (drag && drag.k === 'p' && e.cancelable) e.preventDefault(); }, {passive: false});
+hit.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const f = find(e.touches[0]); if (f.p || f.line) e.preventDefault(); }, {passive: false});
+hit.addEventListener('touchmove', e => { if (drag && drag.k !== 'x' && e.cancelable) e.preventDefault(); }, {passive: false});
 hit.addEventListener('pointerdown', e => {
   if (e.button || !e.isPrimary) return;
   const [t, d] = pos(e), f = find(e);
-  drag = {k: f.p ? 'p' : 'x', i: f.p, pd: f.pd, seg: f.s, sd: f.sd, x: e.clientX, y: e.clientY, t, d, moved: 0};
-  if (f.p) { drag.before = JSON.stringify(S); try { hit.setPointerCapture(e.pointerId); } catch {} if (f.p < R.n) { sel = {k: 'p', i: f.p}; chart(); } }
+  drag = {k: f.line ? 's' : f.p ? 'p' : 'x', i: f.line ? f.s : f.p, pd: f.pd, seg: f.s, sd: f.sd, x: e.clientX, y: e.clientY, t, d, moved: 0};
+  if (drag.k !== 'x') { drag.before = JSON.stringify(S); try { hit.setPointerCapture(e.pointerId); } catch {} if (drag.k === 's') { sel = {k: 's', i: f.s}; chart(); } else if (f.p < R.n) { sel = {k: 'p', i: f.p}; chart(); } }
 });
 let raf = 0;
 const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(1); }); };
 hit.addEventListener('pointermove', e => {
   if (!sc || !e.isPrimary) return;
-  if (!drag) { if (e.pointerType === 'mouse' && R.end) { const f = find(e); hit.style.cursor = f.p ? 'grab' : f.s ? 'pointer' : 'default'; scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
+  if (!drag) { if (e.pointerType === 'mouse' && R.end) { const f = find(e); hit.style.cursor = f.p || f.line ? 'grab' : f.s ? 'pointer' : 'default'; scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
   /* Whichever way you start dragging wins; the other direction ignores the first 22 px of finger drift. */
   let dx = e.clientX - drag.x, dy = e.clientY - drag.y; const slack = v => Math.sign(v) * Math.max(0, Math.abs(v) - 22);
-  if (drag.k === 'p') { drag.ax = drag.ax || (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'); drag.ax === 'x' ? dy = slack(dy) : dx = slack(dx); }
+  if (drag.k !== 'x') { drag.ax = drag.ax || (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'); drag.ax === 'x' ? dy = slack(dy) : dx = slack(dx); }
   const q = pos({clientX: drag.x + dx, clientY: drag.y + dy}), t = q[0], d = q[1];
-  if (!drag.moved && drag.k === 'p') { drag.moved = 1; if (drag.i >= R.n) toManual(); sel = {k: 'p', i: drag.i}; drag.from = clone(S.pts); }
+  if (!drag.moved && drag.k !== 'x') { drag.moved = 1; if (drag.i >= R.n) toManual(); sel = {k: drag.k, i: drag.i}; drag.from = clone(S.pts); }
   drag.moved = 1;
   if (drag.k === 'x') { scrub = clamp(t, 0, R.end); chart(); tiles(); return; }
-  const o = drag.from[drag.i], snap = sc.mt > 60 ? 1 : .5, sd = ft() ? 5 : 1; delete S.pts[drag.i].a;
+  const o = drag.from[drag.i], snap = sc.mt > 60 ? 1 : .5, sd = ft() ? 5 : 1;
+  if (drag.k === 's') { moveLine(drag.i, t === drag.t ? 0 : Math.round(Math.min(t - drag.t, sc.mt * .97 - o.t) / snap) * snap, d === drag.d ? 0 : D(Math.min(d - drag.d, sc.md * .96 - Math.max(o.d, drag.from[drag.i - 1].d))), drag.from); later(); return; }
+  delete S.pts[drag.i].a;
   S.pts[drag.i].d = d === drag.d ? o.d : uD(clamp(Math.round(D(Math.min(o.d + d - drag.d, sc.md * .96)) / sd) * sd, 0, ft() ? 500 : 150));
   setTime(drag.i, t === drag.t ? o.t : Math.round(Math.min(o.t + t - drag.t, sc.mt * .97) / snap) * snap, drag.from); later();
 });
 const up = e => {
   if (!drag) return; const g = drag; drag = null;
-  if (g.k === 'p' && g.moved) { hist.push(g.before); fut = []; draw(); return; }
-  if (g.k === 'p') { if (e.type !== 'pointerup') { draw(); return; } if (g.i >= R.n || (g.seg && g.pd > 17 && g.sd < 12)) sel = {k: 's', i: g.i >= R.n ? g.i : g.seg}; draw(); return; }
+  if (g.k !== 'x' && g.moved) { hist.push(g.before); fut = []; draw(); return; }
+  if (g.k !== 'x') { if (e.type !== 'pointerup') { draw(); return; } if (g.k === 'p' && (g.i >= R.n || (g.seg && g.pd > 17 && g.sd < 12))) sel = {k: 's', i: g.i >= R.n ? g.i : g.seg}; draw(); return; }
   if (!g.moved && e.type === 'pointerup') { sel = g.seg ? {k: 's', i: g.seg} : null; scrub = clamp(g.t, 0, R.end); }
   draw();
 };
@@ -475,13 +508,13 @@ function clean(x) {
 const nid = () => Math.max(0, ...L.dives.map(d => d.id)) + 1, cur = () => L.dives.find(d => d.id === L.cur);
 const store = () => { try { localStorage.setItem(LIB, JSON.stringify(L)); } catch { toast("Couldn't save on this device. Copy a backup."); } };
 const autoName = () => R.pts.length < 2 ? 'New dive' : `${dS(R.max)}, ${[...new Set(R.pts.slice(1).map(p => gname(gasOf(p.g))))][0]}`;
-function sum() { return {n: autoName(), l: R.pts.length < 2 ? 'Not drawn yet' : `${dS(R.max)}, ${mn(R.end)} min`, s: R.warn.some(w => w[0] === 'bad') ? 'bad' : R.pts.length < 2 ? '' : R.deco ? 'deco' : 'ok', p: R.pts.map(p => [+(p.t / (R.end || 1)).toFixed(3), +(p.d / (R.max || 1)).toFixed(3)])}; }
+function sum() { return {n: autoName(), l: R.pts.length < 2 ? 'Not drawn yet' : `${dS(R.max)}, ${mn(R.end)} min`, s: R.warn.some(w => w[0] === 'bad') ? 'bad' : R.pts.length < 2 ? '' : R.deco ? S.auto && !R.stops ? 'light' : 'deco' : 'ok', p: R.pts.map(p => [+(p.t / (R.end || 1)).toFixed(3), +(p.d / (R.max || 1)).toFixed(3)])}; }
 function save() { const d = cur(); if (!d) return; d.s = S; d.sum = sum(); store(); }
 function openDive(id, to) { const d = L.dives.find(x => x.id === id); if (!d) return; L.cur = id; S = d.s; hist = []; fut = []; sel = scrub = open = null; show(to || (S.pts.length > 1 ? 'profile' : 'setup')); }
 function addDive(s, name, to) { const id = nid(); L.dives.push({id, name, at: Date.now(), s}); openDive(id, to); }
 const latest = () => [...L.dives].sort((a, b) => b.at - a.at)[0];
 function toast(t, undo) { const el = $('toast'); el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button>Undo</button>' : ''}`; el.hidden = false; if (undo) el.querySelector('button').onclick = () => { undo(); el.hidden = true; }; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 6000); }
-const BADGE = {ok: 'No-stop', deco: 'Deco', bad: 'Needs fixing', '': ''};
+const BADGE = {ok: 'No-stop', deco: 'Deco', light: 'Light deco', bad: 'Needs fixing', '': ''};
 function home() {
   $('list').innerHTML = [...L.dives].sort((a, b) => b.at - a.at).map(d => { const q = d.sum || {n: 'Dive', l: '', s: '', p: []}; return `<div class="dv"><div><button class="op" data-o="${d.id}"><svg viewBox="0 0 92 76"><path d="M8 14H84" stroke="#bfe3ef" stroke-width="2"/><polyline points="${q.p.map(p => `${8 + p[0] * 76},${14 + p[1] * 50}`).join(' ')}" fill="none" stroke="#e6f3f7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><span><b>${esc(d.name || q.n)}</b><span class="mut">${esc(d.name ? q.n : q.l)}<br><span class="${q.s === 'bad' ? 'bd' : ''}">${BADGE[q.s] || ''}</span></span></span></button><button class="mo" data-m="${d.id}" aria-label="More for ${esc(d.name || q.n)}" aria-expanded="${menu === d.id}">⋯</button></div>${menu === d.id ? `<div class="ac row"><button data-c="${d.id}">Duplicate</button><button data-x="${d.id}">Delete</button></div>` : ''}</div>`; }).join('') || '<p class="mut" style="padding:12px 0">Your dives will be listed here.</p>';
 }
@@ -545,11 +578,11 @@ $('gases').addEventListener('change', e => { const g = S.gases[+e.target.closest
 $('addgas').onclick = () => change(() => { const id = Math.max(...S.gases.map(g => g.id)) + 1; S.gases.push(S.gases.some(g => g.o2 === 50) ? G(id, 100, 0, 1.6, 1, 2) : G(id, 50, 0, 1.6, 1, 0)); open = id; });
 
 /* profile */
-$('qgo').onclick = () => { const d = num($('qd').value, 0, 0, ft() ? 500 : 150), t = num($('qt').value, 0, 0, 600); if (!d || !t) { $(d ? 'qt' : 'qd').focus(); return; } change(() => { const m = uD(d), t0 = Math.max(.5, Math.round(m / 18.3 * 2) / 2), g = S.gases.find(x => !x.deco) || S.gases[0]; S.pts = [{t: 0, d: 0}, {t: t0, d: m, g: g.id}, {t: Math.max(t, t0 + .5), d: m, g: g.id}]; S.auto = 1; }); };
+$('qgo').onclick = () => { const d = num($('qd').value, 0, 0, ft() ? 500 : 150), t = num($('qt').value, 0, 0, 600); if (!d || !t) { $(d ? 'qt' : 'qd').focus(); return; } change(() => { const m = uD(d); S.set.desc = uD(num($('qs').value, D(S.set.desc), 1, ft() ? 100 : 30)); const t0 = Math.max(.5, Math.round(m / S.set.desc * 2) / 2), g = S.gases.find(x => !x.deco) || S.gases[0]; S.pts = [{t: 0, d: 0}, {t: t0, d: m, g: g.id}, {t: t0 + t, d: m, g: g.id}]; S.auto = 1; }); };
 const nowAt = () => at(Math.min(scrub ?? (S.pts[(R.lim || {}).i] || {t: R.end}).t, R.end));
 function tiles() {
-  const o = nowAt(), g = gasOf(R.pts[Math.min(o.seg, R.pts.length - 1)].g), lim = R.lim, l = lim && lim.t != null ? isFinite(lim.t) ? Math.floor(lim.t) + ' min' : 'Over 300' : '–';
-  if (step === 'profile') $('read').innerHTML = fig(scrub != null ? [[mn(o.t) + ' min', 'time'], [dS(o.d), gname(g)], [ppO2(g, o.d, R.e).toFixed(2), 'ppO2 (oxygen)'], [o.c > .05 ? dS(o.c) : 'None', 'ceiling']] : [[l, 'no-stop limit'], [dS(R.max), 'deepest'], [R.deco ? 'Yes' : 'No', 'deco needed']]);
+  const o = nowAt(), g = gasOf(R.pts[Math.min(o.seg, R.pts.length - 1)].g), lim = R.lim, l = lim && lim.t != null ? isFinite(lim.t) ? Math.floor(lim.len) + ' min' : 'Over 300' : '–';
+  if (step === 'profile') $('read').innerHTML = fig(scrub != null ? [[mn(o.t) + ' min', 'time'], [dS(o.d), gname(g)], [ppO2(g, o.d, R.e).toFixed(2), 'ppO2 (oxygen)'], [o.c > .05 ? dS(o.c) : 'None', 'ceiling']] : [[l, 'max no-stop bottom time'], [dS(R.max), 'deepest'], R.deco && S.auto && !R.stops ? ['Clears', 'deco, on the way up'] : [R.deco ? 'Yes' : 'No', 'deco needed']]);
   if (step === 'ascent') { $('afig').innerHTML = fig(scrub != null ? [[mn(o.t) + ' min', 'time'], [dS(o.d), gname(g)], [o.c > .05 ? dS(o.c) : 'None', 'ceiling']] : [[R.done ? mn(R.end) + ' min' : '–', 'surface at'], [S.auto ? R.stops ? R.stops + ' min' : 'None' : R.deco ? 'Yes' : 'None', S.auto ? 'deco stops' : 'deco needed'], [R.done ? Math.max(0, Math.round(R.gf)) + '%' : '–', 'tissue limit used']]); tissue(o); }
 }
 function tissue(o) {
@@ -563,7 +596,7 @@ function panel() {
   if (step !== 'profile') return;
   const el = $('panel'), p = R.pts; if (sel && sel.i >= p.length) sel = null;
   const fit = R.lim && R.lim.t && isFinite(R.lim.t) && Math.abs(Math.floor(R.lim.t * 2) / 2 - S.pts[R.lim.i].t) > .4 ? '<button id="fit">Fit to no-stop limit</button>' : '', add = '<button id="add">Add point</button>';
-  if (!sel) { el.innerHTML = `<div class="row">${add}${fit}</div><p class="mut">Drag a point, or tap a line to change its gas.</p>`; return; }
+  if (!sel) { el.innerHTML = `<div class="row">${add}${fit}</div><p class="mut">Drag a dot or a line. Tap a line to change its gas.</p>`; return; }
   if (sel.k === 's') {
     const a = p[sel.i - 1], b = p[sel.i], g = gasOf(b.g), own = sel.i < R.n;
     el.innerHTML = `<p><b>${flat(a, b) ? dS(b.d) : dS(a.d) + ' to ' + dS(b.d)}</b>, ${mn(b.t - a.t)} min</p>` + (own ? `<div class="chips" role="group" aria-label="Gas on this line">${chips(g.id)}</div><div class="row">${add}<button id="pAll">Use this gas from here on</button></div>` : `<p class="mut">${gname(g)}, set by auto ascent</p>`);
@@ -612,14 +645,14 @@ $('tl').addEventListener('change', e => { const g = S.gases[+e.target.closest('.
   }); }); });
 /* plan */
 const pAt = p => at(p.t).p[S.gases.indexOf(gasOf(p.g))];
-const headline = () => R.pts.length < 2 ? 'Nothing planned yet' : R.vio.length ? 'This ascent is too shallow, too soon' : R.out0.some(x => x != null) ? 'You run out of gas' : R.warn.some(w => w[0] === 'bad') ? 'Wrong gas for this depth' : !R.done ? 'Not finished yet' : R.deco ? S.auto ? `Deco dive, ${mn(R.stops)} min of stops` : 'Deco dive, ascent clears it' : 'No-stop dive';
+const headline = () => R.pts.length < 2 ? 'Nothing planned yet' : R.vio.length ? 'This ascent is too shallow, too soon' : R.out0.some(x => x != null) ? 'You run out of gas' : R.warn.some(w => w[0] === 'bad') ? 'Wrong gas for this depth' : !R.done ? 'Not finished yet' : R.deco ? S.auto ? R.stops ? `Deco dive, ${mn(R.stops)} min of stops` : 'Light deco, clears as you ascend' : 'Deco dive, ascent clears it' : 'No-stop dive';
 function planView() {
   $('head').textContent = R.warn.some(w => w[0] === 'bad' && w[2].startsWith('CNS')) && !R.vio.length && !R.out0.some(x => x != null) ? 'Too much oxygen exposure' : headline();
   $('chks').innerHTML = wl(R.warn) || '<ul class="w8"><li class="ok">Everything is within your limits</li></ul>';
   const avg = R.gas.reduce((a, x) => a + x.avg * x.t, 0) / (R.end || 1), hot = R.pts.some((p, i) => i && ppO2(gasOf(p.g), Math.max(p.d, R.pts[i - 1].d), R.e) > 1.615);
   $('stats').innerHTML = fig([[dS(R.max), 'deepest'], [dS(avg), 'average'], [mn(R.end) + ' min', 'run time'], [R.dt ? mn(R.dt) + ' min' : 'None', 'under a ceiling'], [hot ? 'Over' : Math.round(R.cns) + '%', 'CNS (oxygen toxicity)'], [Math.round(R.otu), 'OTU (lung oxygen)']]);
   $('sdh').textContent = ft() ? 'Feet' : 'Metres'; $('sph').textContent = ft() ? 'Psi' : 'Bar';
-  $('sch').tBodies[0].innerHTML = R.pts.slice(1).map((p, j) => { const a = R.pts[j], g = gasOf(p.g), nw = !j || gasOf(a.g) !== g; return `<tr><td>${mn(p.t)}</td><td>${dn(p.d)}</td><td>${flat(a, p) ? 'Stay ' + mn(p.t - a.t) + ' min' : p.d > a.d ? 'Descend' : p.d < .1 ? 'Surface' : 'Ascend'}${nw ? `<br><span class="mut">${sw(g)}${gname(g)}</span>` : ''}</td><td>${Math.round(Math.max(0, pU(pAt(p))))}</td></tr>`; }).join('');
+  $('sch').tBodies[0].innerHTML = R.pts.slice(1).map((p, j) => { const a = R.pts[j], g = gasOf(p.g), nw = !j || gasOf(a.g) !== g; return `<tr><td>${mn(p.t)}</td><td>${dn(p.d)}</td><td>${flat(a, p) ? (p.a && S.auto && !R.stops ? 'Safety stop ' : 'Stay ') + mn(p.t - a.t) + ' min' : p.d > a.d ? 'Descend' : p.d < .1 ? 'Surface' : 'Ascend'}${nw ? `<br><span class="mut">${sw(g)}${gname(g)}</span>` : ''}</td><td>${Math.round(Math.max(0, pU(pAt(p))))}</td></tr>`; }).join('');
   if (!S.gases.some(g => g.id === ndlGas)) ndlGas = S.gases[0].id;
   $('ng').innerHTML = S.gases.map(g => `<option value="${g.id}" ${g.id === ndlGas ? 'selected' : ''}>${gname(g)}</option>`).join(''); ndl();
 }
@@ -627,8 +660,9 @@ $('ng').onchange = e => { ndlGas = +e.target.value; ndl(); };
 function ndl() {
   const g = gasOf(ndlGas), e = R.e, rows = (ft() ? [40,50,60,70,80,90,100,110,120,130] : [12,15,18,21,24,27,30,33,36,40]).map(x => {
     const d = uD(x); if (!okAt(g, d, e)) return [x, null];
-    const s = newTissue(e), T = d / 18.29; load(s, 0, d, T, g, e); let t = T;
-    while (t < 200 && ceilingM(s, e) <= 1e-4) { load(s, d, d, .25, g, e); t += .25; } return [x, t];
+    const s = newTissue(e), T = d / S.set.desc; load(s, 0, d, T, g, e); let t = T;
+    const ok = () => { const q = copyTissue(s); if (ceilingM(q, e) > 1e-4) return false; for (let k = 1; k < 7; k++) { load(q, d * (1.1 - k * .1), d * (1 - k * .1), d * .1 / S.set.asc, g, e); if (ceilingM(q, e) > 1e-4) return false; } return true; };
+    while (t < 200 && ok()) { load(s, d, d, .25, g, e); t += .25; } return [x, t > T ? t - .25 - T : 0];
   }), top = Math.min(200, Math.max(...rows.map(r => r[1] || 0)));
   $('ndl').innerHTML = rows.map(([x, t]) => `<div><span>${x} ${S.u}</span>${t == null ? '<span class="mut">Too deep for this gas</span><b></b>' : `<i style="width:${t / top * 100}%"></i><b>${t >= 200 ? '200+' : Math.floor(t)} min</b>`}</div>`).join('');
 }
@@ -653,7 +687,7 @@ function draw(live) {
   compute(); const empty = S.pts.length < 2;
   $('steps').innerHTML = STEPS.map(([k, n], i) => { const w = k === 'plan' ? '' : worst(k); return `<button data-go="${k}" class="${w}" ${k === step ? 'aria-current="step"' : ''}><i>${w === 'bad' ? '✕' : w ? '!' : k === 'plan' ? i + 1 : empty && i > 1 ? i + 1 : '✓'}</i>${n}</button>`; }).join('');
   if (ch) {
-    $('cbox').hidden = $('prof').hidden = $('asc').hidden = empty; $('quick').hidden = !empty; $('qdl').textContent = `Depth, ${S.u}`;
+    $('cbox').hidden = $('prof').hidden = $('asc').hidden = empty; $('quick').hidden = !empty; $('qdl').textContent = `Depth, ${S.u}`; $('qsl').textContent = `Descent, ${S.u}/min`; if (document.activeElement !== $('qs')) $('qs').value = dn(S.set.desc);
     if (!empty) { $('prof').hidden = step !== 'profile'; $('asc').hidden = step !== 'ascent'; chart(); tiles(); panel(); if (step === 'ascent') ascent(); }
   }
   if (live) return;
