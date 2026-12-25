@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Dive profile planner</title>
-<meta name="claude:search" content="Interactive scuba dive planner that works in steps: setup, gas, profile, ascent, tanks and plan, with a check mark or warning on each. Saves a list of dives on the device. Drag points on a depth against time chart, use air, nitrox or trimix, and see no-stop limits, decompression ceiling, stops and tank pressure. Uses the Buhlmann ZHL-16C model. Deep blue water charts on plain screens. Also called a deco planner or dive computer simulator.">
+<meta name="claude:search" content="Interactive scuba dive planner that works in steps: setup, gas, profile, ascent, tanks and plan, with a check mark or warning on each. Saves a list of dives on the device. Each dive is beginner, intermediate or advanced; beginner is one screen for air dives to 60 ft. Drag points on a depth against time chart, use air, nitrox or trimix, and see no-stop limits, decompression ceiling, stops and tank pressure. Uses the Buhlmann ZHL-16C model. Deep blue water charts on plain screens. Also called a deco planner or dive computer simulator.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -45,6 +45,8 @@ details{border-top:1px solid var(--line);margin-top:14px}summary{min-height:48px
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px 12px;padding:12px 0}.figs b{display:block;font:600 23px/1.1 "Barlow Semi Condensed",Barlow,sans-serif;white-space:nowrap}.figs span{font-size:13px;color:var(--mut)}
 .w8{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.w8 li{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start}.w8 li::before{content:"!";width:22px;height:22px;border-radius:50%;text-align:center;font:600 13px/22px Barlow,sans-serif;background:#f2c14e;color:#07344a}.w8 .bad::before{content:"✕";background:#e5392c;color:#fff}.w8 .ok::before{content:"✓";background:var(--act);color:var(--onact)}.w8 button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--mut)}.w8 button:focus-visible{outline:3px solid #4fb6d6}
 .nx{width:100%;margin-top:20px}
+body:not(.adv) .ao,body.adv .bo{display:none!important}.why td{border:0;padding-top:0}
+#slate{position:fixed;inset:0;z-index:5;background:#fff;color:#000;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));font-size:18px;color-scheme:light}#slate .sh{display:flex;justify-content:space-between;align-items:center;gap:12px}#slate .sh b{font-size:20px}#slate button{background:#fff;color:#000;border:2px solid #000}#slate table{margin:8px 0 12px}#slate th{color:#000;font-size:15px}#slate td{border-top:2px solid #000;padding:0 4px;font-weight:600;line-height:1.45;font-size:clamp(18px,calc((100vh - 240px)/var(--n)/1.5),32px)}#slate .sb{color:#b3261e;font-weight:600}
 #toast{position:fixed;z-index:4;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;background:var(--sea);color:var(--foam);border-radius:10px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center}#toast button{background:none;border:0;text-decoration:underline}
 </style>
 <header><h1 id="ttl">Dives</h1>
@@ -54,12 +56,34 @@ details{border-top:1px solid var(--line);margin-top:14px}summary{min-height:48px
 <style>
 .dv{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}.dv>div:first-child{display:grid;grid-template-columns:1fr 46px}
 .op{all:unset;cursor:pointer;display:grid;grid-template-columns:92px 1fr;gap:14px;align-items:center}.op:focus-visible{outline:3px solid #4fb6d6;outline-offset:-3px}.op svg{width:92px;height:76px;background:var(--sea);display:block}.op b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.op .bd{color:var(--bad)}
+.op>span{padding:8px 0}.ac .sg{grid-auto-columns:auto}.ac .sg button{font-size:15px}
 .mo{background:none;border:0;padding:0;font-size:22px;min-height:76px}.ac{padding:0 12px 12px}
 #ex{display:flex;flex-wrap:wrap;gap:8px}#bk{min-height:80px;padding:10px 12px;margin:10px 0}
 </style>
 <section id="p-home"><button class="go" id="new" style="width:100%;margin-bottom:18px">New dive</button><div id="list"></div>
 <details><summary>Start from an example</summary><div id="ex"></div></details>
 <details><summary>Back up or move dives</summary><div><p class="mut">Dives are saved only on this device.</p><textarea id="bk" aria-label="Backup text" placeholder="Paste backup text here to restore"></textarea><div class="row"><button id="bcopy">Copy backup</button><button id="brest">Restore</button></div></div></details></section>
+
+<style>
+#p-ow>h2{font-size:30px;margin-bottom:12px}#p-ow.no>h2{color:var(--bad)}
+#osvg{display:block;width:100%;height:176px;background:var(--sea);border-radius:12px;margin-bottom:16px}#osvg text{font:600 14px Barlow,sans-serif;fill:var(--foam)}
+.sr{margin-bottom:12px}.sr .t{display:flex;justify-content:space-between;align-items:baseline;font-weight:500}.sr .t b{font:600 26px/1.1 "Barlow Semi Condensed",Barlow,sans-serif}.sr .c{display:grid;grid-template-columns:46px 1fr 46px;gap:12px;align-items:center}.sr .c button{padding:0;font-size:22px}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;height:46px;--p:100%}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,var(--act) var(--p),#e5392c var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+input[type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,var(--act) var(--p),#e5392c var(--p))}input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+#osteps{list-style:none;counter-reset:n;margin:18px 0 6px;padding:0}#osteps li{counter-increment:n;display:grid;grid-template-columns:28px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:17px}#osteps li::before{content:counter(n);width:26px;height:26px;border-radius:50%;background:var(--act);color:var(--onact);text-align:center;font-weight:600;font-size:15px;line-height:26px}
+#oprev{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+</style>
+<section id="p-ow" class="num"><h2 id="oh" aria-live="polite"></h2><svg id="osvg" role="img" aria-label="Your dive: down, along the bottom, a safety stop, and up"></svg>
+<div class="sr"><div class="t"><label for="od">Depth</label><b id="odv"></b></div><div class="c"><button data-st="d" data-k="-1" aria-label="Shallower">−</button><input type="range" id="od"><button data-st="d" data-k="1" aria-label="Deeper">+</button></div></div>
+<div class="sr"><div class="t"><label for="ot">Time at that depth</label><b id="otv"></b></div><div class="c"><button data-st="t" data-k="-1" aria-label="Shorter">−</button><input type="range" id="ot" min="5" max="60" step="1"><button data-st="t" data-k="1" aria-label="Longer">+</button></div><p class="mut" id="otm"></p></div>
+<button class="go nx" id="ofix" style="margin-top:4px"></button>
+<ol id="osteps"></ol><p class="mut" id="owhy">That pressure leaves enough for you and a buddy to share on the way up.</p>
+<div id="oprev"></div>
+<details><summary><span>Tank and water<br><span class="mut" id="osum" style="font-weight:400"></span></span></summary><div id="oset"></div></details>
+<button id="onext" style="width:100%;margin-top:14px">Plan a second dive</button>
+<p class="mut" style="margin-top:14px">Beginner plans air dives to 60 ft (18 m) with no deco stops and a high safety margin. It's a study tool, so follow your dive computer and your training.</p></section>
 
 <section id="p-setup"><h2>Setup</h2><div id="setup"></div>
 <details><summary>Advanced limits</summary><div class="g3" id="adv"></div></details></section>
@@ -95,13 +119,24 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;fon
 <style>#sch td:first-child,#sch td:nth-child(2){width:20%}#ndl{display:grid;gap:6px;margin-top:12px}#ndl div{display:grid;grid-template-columns:54px 1fr 70px;gap:8px;align-items:center}#ndl i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--act)}</style>
 <section id="p-plan"><h2 id="head"></h2><div id="chks"></div><div class="figs num" id="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0;border-block:1px solid var(--line)"></div>
 <table id="sch" class="num"><thead><tr><th>Minutes</th><th id="sdh"></th><th>Do this</th><th id="sph"></th></tr></thead><tbody></tbody></table>
+<div class="row ao" style="margin-top:14px"><button id="sl" class="go">Slate</button><button id="nd">Plan the next dive</button></div>
 <div class="row" style="margin-top:14px"><button id="copy">Copy plan</button><button id="dup">Duplicate dive</button></div>
+<details id="wd" class="ao"><summary>What if it goes wrong?</summary><div id="wi"></div></details>
 <details><summary>No-stop limits by depth</summary><div><select id="ng" aria-label="Gas for the limits"></select><div id="ndl" class="num"></div><p class="mut" style="margin-top:10px">Bottom time in minutes, not counting the descent.</p></div></details>
-<details><summary>What this does and doesn't cover</summary><div class="mut"><p>Stops come from the Bühlmann ZHL-16C model, run along your exact lines, descent and ascent included.</p><p style="margin-top:8px">It assumes the first dive of the day, open circuit, tissues settled at your altitude, and one steady breathing rate. It leaves out bailout, lost gas, and BCD or drysuit gas.</p></div></details>
+<details><summary>What this does and doesn't cover</summary><div class="mut"><p>Stops come from the Bühlmann ZHL-16C model, run along your exact lines, descent and ascent included.</p><p style="margin-top:8px"><span class="bo">It assumes the first dive of the day, open circuit, tissues settled at your altitude, and one steady breathing rate. It leaves out bailout, lost gas, and BCD or drysuit gas.</span><span class="ao">Leftover nitrogen counts only if you pick an earlier dive in Setup. The gas for two assumes one minute to sort things out, then a shared ascent to your next gas. It assumes open circuit, one steady breathing rate, and no BCD or drysuit gas.</span></p></div></details>
 <p class="mut" style="margin-top:14px">Study tool, not tested on real dives. Check any plan against your computer and established planning software.</p></section>
 <button class="go nx" id="next"></button>
 </main>
-<nav id="steps" aria-label="Steps"></nav><div id="toast" role="status" hidden></div>
+<nav id="steps" aria-label="Steps"></nav><style>
+#pick{border:0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));width:100%;max-width:560px;margin:auto auto 0;border-radius:18px 18px 0 0;background:var(--bg);color:var(--ink)}#pick::backdrop{background:rgba(2,20,30,.6)}@media(min-width:700px){#pick{margin:auto;border-radius:18px}}
+#pick h2{font-size:24px;margin-bottom:14px}#pick [data-new]{display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center;width:100%;text-align:left;padding:0;margin-bottom:10px;overflow:hidden;font-weight:400;border-radius:12px}#pick svg{width:84px;height:92px;background:var(--sea);display:block}#pick [data-new]>span{padding:10px 12px 10px 0;font-size:15px;line-height:1.35;color:var(--mut)}#pick b{display:block;font:600 20px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;color:var(--ink)}
+</style>
+<dialog id="pick" aria-labelledby="pickh"><h2 id="pickh">What kind of dive?</h2>
+<button data-new="ow"><svg viewBox="0 0 84 92" fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M0 18H84" stroke="#bfe3ef" stroke-width="2"/><path d="M12 18L22 58H52L60 32H68L72 18" stroke="#e6f3f7"/></svg><span><b>Beginner</b>Open water diver. Air only, to 60 ft, no deco. Just pick a depth and a time.</span></button>
+<button data-new="basic"><svg viewBox="0 0 84 92" fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M0 18H84" stroke="#bfe3ef" stroke-width="2"/><path d="M12 18L20 68H36L46 42H54V32H64V24H72V18" stroke="#e6f3f7"/><g fill="#e6f3f7"><circle cx="20" cy="68" r="4"/><circle cx="36" cy="68" r="4"/></g></svg><span><b>Intermediate</b>Any gas and depth. Draw your own profile, with deco stops if it needs them.</span></button>
+<button data-new="adv"><svg viewBox="0 0 84 92" fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M0 18H84" stroke="#bfe3ef" stroke-width="2"/><path d="M8 18L14 78H24L32 48" stroke="#199e70"/><path d="M32 48H38V38H45V30" stroke="#9085e9"/><path d="M45 30H52V24H58V18" stroke="#c98500"/><path d="M66 18L69 44H76L79 18" stroke="#199e70"/></svg><span><b>Advanced</b>Everything in Intermediate, plus repeat dives, gas for two, what-ifs and a slate.</span></button>
+<button data-close="1" style="width:100%">Cancel</button></dialog>
+<div id="slate" role="dialog" aria-label="Slate" hidden></div><div id="toast" role="status" hidden></div>
 <script>{
 /* ---------- Decompression engine: Buhlmann ZHL-16C with gradient factors ----------
    Pressures in bar, depth in metres, time in minutes. Each segment is a straight
@@ -110,8 +145,8 @@ const N2 = [[5,1.1696,.5578],[8,1,.6514],[12.5,.8618,.7222],[18.5,.7562,.7825],[
 const HE = [[1.88,1.6189,.477],[3.02,1.383,.5747],[4.72,1.1919,.6527],[6.99,1.0458,.7223],[10.21,.922,.7582],[14.48,.8205,.7957],[20.53,.7305,.8279],[29.11,.6502,.8553],[41.2,.595,.8757],[55.19,.5545,.8903],[70.69,.5333,.8997],[90.34,.5189,.9073],[115.29,.5181,.9122],[147.42,.5176,.9171],[188.24,.5172,.9217],[240.03,.5119,.9267]];
 const VAPOR = .0627, ATM = 1.01325, KN = N2.map(r => Math.LN2 / r[0]), KH = HE.map(r => Math.LN2 / r[0]);
 
-/* env: {ps: surface pressure, w: bar per metre, lo, hi: gradient factors 0..1} */
-const newTissue = env => ({n: N2.map(() => .7902 * (env.ps - VAPOR)), h: N2.map(() => 0), pl: env.ps + 1});
+/* env: {ps: surface pressure, w: bar per metre, lo, hi: gradient factors 0..1, start: tissues left from an earlier dive} */
+const newTissue = env => ({n: env.start ? env.start.n.slice() : N2.map(() => .7902 * (env.ps - VAPOR)), h: env.start ? env.start.h.slice() : N2.map(() => 0), pl: env.ps + 1});
 const copyTissue = s => ({n: s.n.slice(), h: s.h.slice(), pl: s.pl});
 
 function load(s, d0, d1, dt, gas, env) {
@@ -162,8 +197,8 @@ function cnsRate(p) {
 /* pts: [{t,d,g}], g = gas id breathed on the line arriving at that point. */
 function simulate(pts, gasOf, env, step = .25) {
   const s = newTissue(env), out = [];
-  let cns = 0, otu = 0;
-  const push = (t, d, seg) => out.push({t, d, seg, c: ceilingM(s, env), n: s.n.slice(), h: s.h.slice()});
+  let cns = env.start ? env.start.cns : 0, otu = env.start ? env.start.otu : 0;
+  const push = (t, d, seg) => out.push({t, d, seg, c: ceilingM(s, env), n: s.n.slice(), h: s.h.slice(), pl: s.pl});
   push(0, pts[0].d, 1);
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], T = b.t - a.t, gas = gasOf(b.g), n = Math.max(1, Math.ceil(T / step));
@@ -175,6 +210,12 @@ function simulate(pts, gasOf, env, step = .25) {
     }
   }
   return {out, s, cns, otu};
+}
+
+/* What is left after resting at the surface on air. CNS halves every 90 minutes; OTU adds up over the day. */
+function rest(end, minutes, env) {
+  const s = copyTissue(end.s); load(s, 0, 0, minutes, {o2: 20.9, he: 0}, env);
+  return {n: s.n, h: s.h, cns: end.cns * Math.pow(.5, minutes / 90), otu: end.otu};
 }
 
 /* Ascent from the last point. o: {rate, grid, last (depth of last stop), safety, safeD, gases, gasNow, okAt(g,d)} */
@@ -193,15 +234,16 @@ function autoAscent(s0, t0, d0, o, env) {
     if (o.safety && d > o.safeD + 1) { go(o.safeD); mark(); hold(3); mark(); }
     go(0); mark(); return {pts, s, stops: 0};
   }
-  let stops = 0, guard = 0, shallow = 0; // shallow = stop minutes at 20 ft or less
+  let stops = 0, guard = 0, shallow = 0, anchored = 0; // shallow = stop minutes at 20 ft or less
   while (d > 1e-6 && guard++ < 3000) {
     const best = o.gases.filter(g => o.okAt(g, d)).sort((a, b) => b.o2 - a.o2)[0];
     if (best && best.o2 > gas.o2 && d < d0 - 1e-6) { mark(); gas = best; hold(1); stops++; if (d < 6.2) shallow++; mark(); continue; }
     let next = Math.max(0, (Math.ceil(d / o.grid - 1e-6) - 1) * o.grid);
     if (next < o.last - 1e-6) next = d > o.last + 1e-6 ? o.last : 0;
     if (ceilingM(s, env) > next + 1e-6) {
+      if (!anchored) { anchored = 1; s.pl = Math.max(env.ps + 1, Math.min(s.pl, env.ps + d * env.w)); } // GF low belongs to the first stop, as other planners do; never deeper, which would loosen it
       if (d < d0 - 1e-6) mark();
-      let m = 0; while (ceilingM(s, env) > next + 1e-6 && m < 999) { hold(1); m++; }
+      let m = 0; while (ceilingM(s, env) > next + 1e-6 && m < 300) { hold(1); m++; }
       stops += m; if (d < 6.2) shallow += m; mark();
     }
     /* With safety stops on, a short deco stop is held to 3 minutes, so a longer dive never gets less time than a shorter one. */
@@ -214,7 +256,7 @@ function autoAscent(s0, t0, d0, o, env) {
 }
 const $ = id => document.getElementById(id), FT = .3048, KEY = 'dive-planner-1', LIB = 'dive-planner-lib', COL = ['#199e70','#9085e9','#c98500','#d55181','#d3e3e9'];
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), clone = o => JSON.parse(JSON.stringify(o)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const SET = {lo:40, hi:85, asc:9.144, desc:6.096, last:1, safety:1, water:'salt', alt:0, sac:17, resP:51.7, end:30.48};
+const SET = {lo:40, hi:85, asc:9.144, desc:6.096, last:1, safety:1, water:'salt', alt:0, sac:17, resP:51.7, sos:28.317, end:30.48};
 const PSI = 14.5038, CF = 28.317;
 /* tank = free gas at the rated pressure (litres), wp = rated pressure, sp = start pressure (bar) */
 const TANKS = [['AL80',77.4,3000],['AL63',63,3000],['AL40',40,3000],['LP85',85,2640],['HP100',100,3442],['HP120',120,3442],['2 × AL80',154.8,3000],['2 × LP85',170,2640],['2 × HP100',200,3442],['2 × HP120',240,3442]];
@@ -236,7 +278,9 @@ const vol = l => ft() ? l / 28.317 : l, volS = l => Math.round(vol(l)).toLocaleS
 const pU = b => ft() ? b * PSI : b, unP = x => ft() ? x / PSI : x, pS = b => Math.round(Math.max(0, pU(b))).toLocaleString('en-US') + (ft() ? ' psi' : ' bar'), supply = g => g.tank * g.sp / g.wp;
 const gname = g => g.he > 0 ? `Tx ${r1(g.o2)}/${r1(g.he)}` : g.o2 >= 99.5 ? 'Oxygen' : Math.abs(g.o2 - 21) < .6 ? 'Air' : 'EAN' + r1(g.o2);
 const gasOf = id => S.gases.find(g => g.id === id) || S.gases[0], gcol = g => COL[S.gases.indexOf(g) % COL.length], sw = g => `<span class="sw" style="background:${gcol(g)}"></span>`;
-const env = () => ({ps: ATM * Math.pow(1 - 2.25577e-5 * S.set.alt, 5.25588), w: S.set.water === 'salt' ? .10052 : .09807, lo: S.set.lo / 100, hi: S.set.hi / 100});
+/* START = tissues left from an earlier dive; compute() sets it. */
+let START = null;
+const env = () => ({ps: ATM * Math.pow(1 - 2.25577e-5 * S.set.alt, 5.25588), w: S.set.water === 'salt' ? .10052 : .09807, lo: S.set.lo / 100, hi: S.set.hi / 100, start: START});
 const okAt = (g, d, e = env()) => ppO2(g, d, e) <= g.max + .011;
 const mod = (g, e = env()) => Math.max(0, ((g.max + .011) * ATM / (g.o2 / 100) - e.ps) / e.w);
 const narc = (g, d, e = env()) => Math.max(0, ((e.ps + d * e.w) * (1 - g.he / 100) - e.ps) / e.w);
@@ -264,7 +308,44 @@ function limitFor(base, e) {
   let a = .1, b = 300; while (b - a > .1) { const m = (a + b) / 2; ok(m) ? a = m : b = m; }
   return {i, t: base[i - 1].t + a, len: a};
 }
+/* ---------- earlier dives ---------- */
+/* Run fn as if s were the open dive, then put everything back. */
+function using(s, fn) { const a = S, b = R, c = START, d = sel; S = s; try { return fn(); } finally { S = a; R = b; START = c; sel = d; } }
+const ends = new Map();
+/* Tissues, CNS and OTU at the end of a saved dive, with its own earlier dives counted. */
+function endOf(d, seen) {
+  const start = residual(d.s, seen), key = JSON.stringify([d.s, start]);
+  if (!ends.has(key)) {
+    if (ends.size > 60) ends.clear();
+    ends.set(key, using(d.s, () => { START = start; const e = env(), p = full(S.pts, e).pts, r = simulate(p, gasOf, e, .2); return {s: r.s, cns: r.cns, otu: r.otu, ok: p.length > 1 && p[p.length - 1].d < .1 && !r.out.some(o => o.c > o.d + .08)}; }));
+  }
+  return ends.get(key);
+}
+/* Leftover gas at the start of dive s. If the earlier dive was deleted, its last known result still counts. */
+function residual(s, seen = []) {
+  const p = s.prev; if (!p) return null;
+  const d = L.dives.find(x => x.id === p.id && !seen.includes(x.id) && x.s.pts.length > 1);
+  if (d) { const e = endOf(d, [...seen, p.id]), r = v => v.map(x => +x.toFixed(6)); p.snap = {n: r(e.s.n), h: r(e.s.h), cns: e.cns, otu: e.otu, ok: e.ok ? 1 : 0}; p.name = dname(d); }
+  return p.snap ? rest({s: {n: p.snap.n, h: p.snap.h, pl: 0}, cns: p.snap.cns, otu: p.snap.otu}, p.si, using(s, () => { START = null; return env(); })) : null;
+}
+const dname = d => d.name || (d.sum && d.sum.n) || 'Dive';
+/* Every dive that comes before s, to stop two dives from following each other. */
+function before(s, out = []) { const d = s.prev && L.dives.find(x => x.id === s.prev.id); if (d && !out.includes(d.id)) { out.push(d.id); before(d.s, out); } return out; }
+
+/* Gas two stressed divers need to share one tank from the worst moment: a minute to sort it out, then up to the next gas or the surface. */
+function teamGas() {
+  const e = R.e, out = [];
+  for (let i = 1; i < R.n; i++) {
+    const p = R.pts[i], g = gasOf(p.g), k = S.gases.indexOf(g); if (p.d < 3 || g.deco) continue;
+    const o = at(p.t), a = autoAscent({n: o.n, h: o.h, pl: o.pl}, p.t, p.d, ascOpts(g, e), e).pts, P = d => (e.ps + d * e.w) / ATM; let v = P(p.d), last = p;
+    for (const q of a) { if (q.g !== g.id) break; v += (q.t - last.t) * P((q.d + last.d) / 2); last = q; }
+    const need = v * 2 * S.set.sos / g.tank * g.wp, have = o.p[k];
+    if (!out[k] || have - need < out[k].have - out[k].need) out[k] = {need, have, d: p.d, t: p.t};
+  }
+  return out;
+}
 function compute() {
+  START = residual(S);
   const e = env(), f = full(S.pts, e), pts = f.pts, r = simulate(pts, gasOf, e, .2), o = r.out;
   R = {e, pts, n: f.n, stops: f.stops, ...r, lim: limitFor(S.pts, e)};
   const last = pts[pts.length - 1];
@@ -283,6 +364,8 @@ function compute() {
     x.p = S.gases.map((g, k) => g.sp - used[k] / g.tank * g.wp);
   });
   R.gas = S.gases.map(g => { let t = 0, dt = 0, v = 0; for (let i = 1; i < pts.length; i++) if (gasOf(pts[i].g) === g) { const T = pts[i].t - pts[i - 1].t, a = (pts[i].d + pts[i - 1].d) / 2; t += T; dt += a * T; v += T * S.set.sac * (e.ps + a * e.w) / ATM; } return {g, t, avg: t ? dt / t : 0, v}; });
+  R.team = S.mode === 'adv' && pts.length > 1 ? teamGas() : [];
+  R.ow = S.mode === 'ow' && S.pts.length > 2 ? owPlan() : null;
   R.warn = warnings();
 }
 const at = t => { const o = R.out; let i = 0; while (i < o.length - 1 && o[i].t < t - 1e-9) i++; return o[i]; };
@@ -382,7 +465,7 @@ function chart() {
     if (!i) return;
     const own = i < N, on = sel && sel.k === 'p' && sel.i === i, x = X(p.t), y = Y(p.d);
     s += `<g class="pt" data-p="${i}" tabindex="0" role="button" aria-label="Point ${i}: ${mn(p.t)} minutes, ${dS(p.d)}. Arrow keys move it."><circle cx="${x}" cy="${y}" r="${own ? 20 : 9}" fill="transparent"/><circle class="dot" cx="${x}" cy="${y}" r="${own ? on ? 10 : 7.5 : 4}" fill="${own ? '#e6f3f7' : '#07344a'}" stroke="${own ? '#07344a' : '#e6f3f7'}" stroke-width="2"/></g>`;
-    if (on) { const y2 = y < 60 ? y + 34 : y - 20; s += `<text class="lab" pointer-events="none" x="${clamp(x, l + 45, W - 62)}" y="${y2}" text-anchor="middle" style="font-size:15px;paint-order:stroke;stroke:#07344a;stroke-width:5px">${mn(p.t)} min, ${dS(p.d)}</text>`; }
+    if (on) { const y2 = y < 60 ? y + 34 : y - 31; s += `<text class="lab" pointer-events="none" x="${clamp(x, l + 45, W - 62)}" y="${y2}" text-anchor="middle" style="font-size:15px;paint-order:stroke;stroke:#07344a;stroke-width:5px">${mn(p.t)} min, ${dS(p.d)}</text>`; }
   });
   const fp = document.activeElement?.dataset?.p; svg.innerHTML = s;
   if (fp) svg.querySelector(`[data-p="${fp}"]`)?.focus();
@@ -433,7 +516,7 @@ let raf = 0;
 const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(1); }); };
 hit.addEventListener('pointermove', e => {
   if (!sc || !e.isPrimary) return;
-  if (!drag) { if (e.pointerType === 'mouse' && R.end) { const f = find(e); hit.style.cursor = f.p || f.line ? 'grab' : f.s ? 'pointer' : 'default'; scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
+  if (!drag) { if (e.pointerType === 'mouse' && R.end) { const f = find(e); hit.style.cursor = f.p || f.line ? 'grab' : f.s ? 'pointer' : 'default'; scrub = clamp(pos(e)[0], 0, R.end); chart(); tiles(); } return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
   /* Whichever way you start dragging wins; the other direction ignores the first 22 px of finger drift. */
   let dx = e.clientX - drag.x, dy = e.clientY - drag.y; const slack = v => Math.sign(v) * Math.max(0, Math.abs(v) - 22);
@@ -468,7 +551,10 @@ function warnings() {
   const w = [], p = R.pts, e = R.e, add = (c, s, t) => { if (!w.some(x => x[2] === t)) w.push([c, s, t]); };
   if (p.length < 2) { add('hey', 'profile', 'No dive drawn yet'); return w; }
   if (R.vio.length) { const v = R.vio.reduce((a, x) => x.c - x.d > a.c - a.d ? x : a); add('bad', 'ascent', `Above the ceiling at ${mn(R.vio[0].t)} min. ${v.d < .1 ? 'Surfacing' : 'At ' + dS(v.d)}, you should still be at ${dS(v.c)}`); }
+  if (p.some((q, i) => i >= R.n && flat(q, p[i - 1]) && q.t - p[i - 1].t >= 300)) add('bad', 'ascent', S.set.last > 1 ? `Stops never clear at ${ft() ? '20 ft' : '6 m'} on this gas. Set the shallowest stop to ${ft() ? '10 ft' : '3 m'} or add a richer gas` : 'A stop runs past 5 hours. Shorten the dive or add a richer gas');
   if (!R.done) add('hey', 'ascent', `Dive ends at ${dS(p[p.length - 1].d)}, not the surface`);
+  if (S.prev && !START) add('bad', 'setup', 'The earlier dive is missing, so its leftover nitrogen is not counted');
+  else if (S.prev && !S.prev.snap.ok) add('bad', 'setup', `Fix ${S.prev.name} first. It breaks its ceiling or doesn't surface`);
   let den = null, en = null;
   for (let i = 1; i < p.length; i++) {
     const a = p[i - 1], b = p[i], g = gasOf(b.g), dm = Math.max(a.d, b.d), ds = Math.min(a.d, b.d), v = (a.d - b.d) / (b.t - a.t), x = ppO2(g, dm, e);
@@ -487,9 +573,10 @@ function warnings() {
     if (R.out0[k] != null) add('bad', 'tanks', `${gname(x.g)} runs out at ${mn(R.out0[k])} min`);
     else if (R.low[k] != null) add('hey', 'tanks', `${gname(x.g)} drops below reserve at ${mn(R.low[k])} min`);
   });
+  R.team.forEach((x, k) => { if (x && x.have < x.need && R.out0[k] == null) add('hey', 'tanks', `Two divers need ${pS(x.need)} of ${gname(S.gases[k])} to get up from ${dS(x.d)}. You'd have ${pS(x.have)}`); });
   return w;
 }
-const wl = a => a.length ? `<ul class="w8">${a.map(([c, s, t]) => `<li class="${c}">${s !== step ? `<button data-go="${s}">${esc(t)}</button>` : `<span>${esc(t)}</span>`}</li>`).join('')}</ul>` : '';
+const wl = a => a.length ? `<ul class="w8">${a.map(([c, s, t]) => `<li class="${c}">${s !== step && step !== 'ow' ? `<button data-go="${s}">${esc(t)}</button>` : `<span>${esc(t)}</span>`}</li>`).join('')}</ul>` : '';
 const worst = s => { const a = R.warn.filter(w => w[1] === s); return a.some(w => w[0] === 'bad') ? 'bad' : a.length ? 'hey' : ''; };
 
 /* ---------- saved dives ---------- */
@@ -503,37 +590,62 @@ function clean(x) {
   const gases = x.gases.slice(0, 5).map(g => ({id: nf(g.id, 1), o2: clamp(nf(g.o2, 21), 5, 100), he: clamp(nf(g.he, 0), 0, 95), max: nf(g.max, 1.4), deco: g.deco ? 1 : 0, tank: Math.max(1, nf(g.tank, 2192)), wp: Math.max(1, nf(g.wp, 206.8)), sp: Math.max(0, nf(g.sp, 206.8))}));
   let t = -.5; const pts = x.pts.slice(0, 200).map((p, i) => { t = i ? Math.max(t + .1, nf(p.t, 0)) : 0; return {t, d: i ? clamp(nf(p.d, 0), 0, 160) : 0, ...(i ? {g: nf(p.g, gases[0].id)} : {}), ...(p.a ? {a: 1} : {})}; });
   if (!gases.length || !pts.length) throw 0;
-  return {v: 1, u: x.u === 'm' ? 'm' : 'ft', auto: x.auto ? 1 : 0, ripple: x.ripple ? 1 : 0, set, pts, gases};
+  const pr = x.prev, sn = pr && pr.snap, arr = a => Array.isArray(a) && a.length === 16 && a.every(v => isFinite(v) && v >= 0 && v < 60);
+  const prev = pr ? {id: nf(pr.id, 0), si: clamp(nf(pr.si, 60), 0, 2880), name: String(pr.name || 'Dive').slice(0, 60), ...(sn && arr(sn.n) && arr(sn.h) ? {snap: {n: sn.n.map(Number), h: sn.h.map(Number), cns: nf(sn.cns, 0), otu: nf(sn.otu, 0), ok: sn.ok ? 1 : 0}} : {})} : null;
+  /* A beginner dive is one depth, one time, on air. Anything else opens as intermediate. */
+  const simple = pts.length === 3 && flat(pts[1], pts[2]) && x.auto && Math.abs(gases[0].o2 - 21) < .6 && !gases[0].he && pts[1].d < 18.4;
+  const mode = ['ow', 'basic', 'adv'].includes(x.mode) ? x.mode : prev || L.adv ? 'adv' : 'basic';
+  return {...(prev ? {prev} : {}), mode: mode === 'ow' && !simple ? 'basic' : mode, v: 1, u: x.u === 'm' ? 'm' : 'ft', auto: x.auto ? 1 : 0, ripple: x.ripple ? 1 : 0, set, pts, gases};
 }
 const nid = () => Math.max(0, ...L.dives.map(d => d.id)) + 1, cur = () => L.dives.find(d => d.id === L.cur);
 const store = () => { try { localStorage.setItem(LIB, JSON.stringify(L)); } catch { toast("Couldn't save on this device. Copy a backup."); } };
-const autoName = () => R.pts.length < 2 ? 'New dive' : `${dS(R.max)}, ${[...new Set(R.pts.slice(1).map(p => gname(gasOf(p.g))))][0]}`;
-function sum() { return {n: autoName(), l: R.pts.length < 2 ? 'Not drawn yet' : `${dS(R.max)}, ${mn(R.end)} min`, s: R.warn.some(w => w[0] === 'bad') ? 'bad' : R.pts.length < 2 ? '' : R.deco ? S.auto && !R.stops ? 'light' : 'deco' : 'ok', p: R.pts.map(p => [+(p.t / (R.end || 1)).toFixed(3), +(p.d / (R.max || 1)).toFixed(3)])}; }
+const autoName = () => R.ow ? `${dS(R.ow.d)} for ${mn(R.ow.T)} min` : R.pts.length < 2 ? 'New dive' : `${dS(R.max)}, ${[...new Set(R.pts.slice(1).map(p => gname(gasOf(p.g))))][0]}`;
+function sum() { return {n: autoName(), l: R.pts.length < 2 ? 'Not drawn yet' : `${dS(R.max)}, ${mn(R.end)} min`, m: S.mode, s: R.warn.some(w => w[0] === 'bad') || (R.ow && R.ow.over) ? 'bad' : R.pts.length < 2 ? '' : R.deco ? S.auto && !R.stops ? 'light' : 'deco' : 'ok', r: S.prev ? `after ${S.prev.name}` : '', p: R.pts.map(p => [+(p.t / (R.end || 1)).toFixed(3), +(p.d / (R.max || 1)).toFixed(3)])}; }
 function save() { const d = cur(); if (!d) return; d.s = S; d.sum = sum(); store(); }
-function openDive(id, to) { const d = L.dives.find(x => x.id === id); if (!d) return; L.cur = id; S = d.s; hist = []; fut = []; sel = scrub = open = null; show(to || (S.pts.length > 1 ? 'profile' : 'setup')); }
+function openDive(id, to) { const d = L.dives.find(x => x.id === id); if (!d) return; L.cur = id; S = d.s; S.mode = S.mode || 'basic'; hist = []; fut = []; sel = scrub = open = null; show(to || (S.pts.length > 1 ? 'profile' : 'setup')); }
 function addDive(s, name, to) { const id = nid(); L.dives.push({id, name, at: Date.now(), s}); openDive(id, to); }
-const latest = () => [...L.dives].sort((a, b) => b.at - a.at)[0];
 function toast(t, undo) { const el = $('toast'); el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button>Undo</button>' : ''}`; el.hidden = false; if (undo) el.querySelector('button').onclick = () => { undo(); el.hidden = true; }; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 6000); }
+/* Editing an earlier dive changes the ones after it, so their cards are worked out again. */
+function refresh() { let n = 0; for (const d of L.dives) if (d.s.prev) { d.sum = using(d.s, () => { compute(); return sum(); }); n++; } if (n) store(); }
+const LEVEL = {ow: 'Beginner', basic: 'Intermediate', adv: 'Advanced'};
 const BADGE = {ok: 'No-stop', deco: 'Deco', light: 'Light deco', bad: 'Needs fixing', '': ''};
 function home() {
-  $('list').innerHTML = [...L.dives].sort((a, b) => b.at - a.at).map(d => { const q = d.sum || {n: 'Dive', l: '', s: '', p: []}; return `<div class="dv"><div><button class="op" data-o="${d.id}"><svg viewBox="0 0 92 76"><path d="M8 14H84" stroke="#bfe3ef" stroke-width="2"/><polyline points="${q.p.map(p => `${8 + p[0] * 76},${14 + p[1] * 50}`).join(' ')}" fill="none" stroke="#e6f3f7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><span><b>${esc(d.name || q.n)}</b><span class="mut">${esc(d.name ? q.n : q.l)}<br><span class="${q.s === 'bad' ? 'bd' : ''}">${BADGE[q.s] || ''}</span></span></span></button><button class="mo" data-m="${d.id}" aria-label="More for ${esc(d.name || q.n)}" aria-expanded="${menu === d.id}">⋯</button></div>${menu === d.id ? `<div class="ac row"><button data-c="${d.id}">Duplicate</button><button data-x="${d.id}">Delete</button></div>` : ''}</div>`; }).join('') || '<p class="mut" style="padding:12px 0">Your dives will be listed here.</p>';
+  $('list').innerHTML = [...L.dives].sort((a, b) => b.at - a.at).map(d => { const q = d.sum || {n: 'Dive', l: '', s: '', p: []}; return `<div class="dv"><div><button class="op" data-o="${d.id}"><svg viewBox="0 0 92 76"><path d="M8 14H84" stroke="#bfe3ef" stroke-width="2"/><polyline points="${q.p.map(p => `${8 + p[0] * 76},${14 + p[1] * 50}`).join(' ')}" fill="none" stroke="#e6f3f7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><span><b>${esc(d.name || q.n)}</b><span class="mut">${esc(d.name ? q.n : q.l)}<br>${LEVEL[d.s.mode] || LEVEL.basic}${BADGE[q.s] ? `, <span class="${q.s === 'bad' ? 'bd' : ''}">${BADGE[q.s].toLowerCase()}</span>` : ''}${q.r ? `, ${esc(q.r)}` : ''}</span></span></button><button class="mo" data-m="${d.id}" aria-label="More for ${esc(d.name || q.n)}" aria-expanded="${menu === d.id}">⋯</button></div>${menu === d.id ? `<div class="ac"><div class="sg" role="group" aria-label="Level" style="margin-bottom:10px">${Object.keys(LEVEL).filter(k => k !== 'ow' || canOw(d.s)).map(k => `<button data-l="${k}" data-d="${d.id}" aria-pressed="${(d.s.mode || 'basic') === k}">${LEVEL[k]}</button>`).join('')}</div><div class="row"><button data-c="${d.id}">Duplicate</button><button data-x="${d.id}">Delete</button></div></div>` : ''}</div>`; }).join('') || '<p class="mut" style="padding:12px 0">Your dives will be listed here.</p>';
 }
 const dupe = id => { const d = L.dives.find(x => x.id === id); L.dives.push({...clone(d), id: nid(), name: (d.name || d.sum.n) + ' copy', at: Date.now()}); store(); };
 $('list').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; const {o, m, c, x} = b.dataset;
+  const b = e.target.closest('button'); if (!b) return; const {o, m, c, x, l} = b.dataset;
+  if (l) { const d = L.dives.find(q => q.id === +b.dataset.d); d.s.mode = l; if (l === 'ow') d.s.gases = d.s.gases.filter(g => g.id === d.s.pts[1].g); d.sum = using(d.s, () => { compute(); return sum(); }); store(); home(); }
   if (o) openDive(+o); if (m) { menu = menu === +m ? 0 : +m; home(); }
   if (c) { dupe(+c); menu = 0; home(); }
   if (x) { const i = L.dives.findIndex(d => d.id === +x), d = L.dives.splice(i, 1)[0]; menu = 0; store(); home(); toast('Dive deleted', () => { L.dives.push(d); store(); home(); }); }
 };
-/* A new dive keeps your last units, limits, gases and tanks. */
-$('new').onclick = () => { const l = latest(), s = l ? clone(l.s) : fresh(0); if (!l) s.gases = [G(1, 21, 0, 1.4, 0, 0)]; addDive({...s, pts: [{t: 0, d: 0}], auto: 1}, '', 'setup'); };
+/* A new dive keeps your last units, water and altitude, plus the gases, tanks and limits of your last dive of that kind. */
+const canOw = s => s.mode === 'ow' || (s.pts.length === 3 && s.auto && flat(s.pts[1], s.pts[2]) && s.pts[1].d > 4.5 && s.pts[1].d < 18.4 && s.gases.some(g => g.id === s.pts[1].g && Math.abs(g.o2 - 21) < .6 && !g.he));
+function starter(mode) {
+  const all = [...L.dives].sort((a, b) => b.at - a.at), ow = mode === 'ow', same = all.find(d => (d.s.mode === 'ow') === ow), s = same ? clone(same.s) : fresh(0);
+  if (!same) { s.gases = [G(1, 21, 0, 1.4, 0, 0)]; if (ow) s.set.sac = .75 * CF; }
+  if (ow) { Object.assign(s.set, {lo: 30, hi: 70, asc: SET.asc, desc: SET.desc, last: 1, safety: 1, sos: SET.sos}); }
+  if (all[0]) { s.u = all[0].s.u; s.set.water = all[0].s.set.water; s.set.alt = all[0].s.set.alt; }
+  delete s.prev; return {...s, mode, auto: 1, pts: [{t: 0, d: 0}]};
+}
+$('new').onclick = () => { $('pick').showModal(); };
+$('pick').onclick = e => {
+  if (e.target === $('pick') || e.target.closest('[data-close]')) { $('pick').close(); return; }
+  const b = e.target.closest('[data-new]'); if (!b) return; $('pick').close(); const s = starter(b.dataset.new);
+  if (s.mode === 'ow') owSet(s, s.u === 'ft' ? 40 * FT : 12, 20); addDive(s, '', 'setup');
+};
 $('ex').innerHTML = PRE.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
-$('ex').onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = latest(), s = fresh(+b.dataset.i); if (l) { s.u = l.s.u; s.set = clone(l.s.set); } addDive(s, '', 'profile'); };
+$('ex').onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = [...L.dives].filter(d => d.s.mode !== 'ow').sort((a, b) => b.at - a.at)[0], s = {...fresh(+b.dataset.i), mode: 'basic'}; if (l) { s.u = l.s.u; s.set = clone(l.s.set); } addDive(s, '', 'profile'); };
 const copyText = async (b, t) => { const o = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch { b.textContent = "Couldn't copy"; } setTimeout(() => b.textContent = o, 1600); };
-$('bcopy').onclick = e => copyText(e.currentTarget, JSON.stringify({dives: L.dives.map(d => ({name: d.name, at: d.at, s: d.s}))}));
+$('bcopy').onclick = e => copyText(e.currentTarget, JSON.stringify({dives: L.dives.map(d => ({id: d.id, name: d.name, at: d.at, s: d.s}))}));
 $('brest').onclick = () => { try {
-  const a = JSON.parse($('bk').value).dives.map(d => ({name: String(d.name || '').slice(0, 60), at: nf(d.at, Date.now()), s: clean(d.s)})), was = S;
-  for (const d of a) { S = d.s; compute(); L.dives.push({id: nid(), ...d, sum: sum()}); } S = was; store(); $('bk').value = ''; home(); toast(`${a.length} ${a.length === 1 ? 'dive' : 'dives'} restored`);
+  const a = JSON.parse($('bk').value).dives.map(d => ({old: nf(d.id, 0), name: String(d.name || '').slice(0, 60), at: nf(d.at, Date.now()), s: clean(d.s)})), was = S;
+  const ids = {}; let k = nid(); a.forEach(d => { d.id = k++; if (d.old) ids[d.old] = d.id; });
+  for (const d of a) { if (d.s.prev) d.s.prev.id = ids[d.s.prev.id] || 0; delete d.old; L.dives.push(d); }
+  for (const d of a) d.sum = using(d.s, () => { compute(); return sum(); });
+  S = was; refresh();
+  store(); $('bk').value = ''; home(); toast(`${a.length} ${a.length === 1 ? 'dive' : 'dives'} restored`);
 } catch { toast("That isn't a complete backup. Copy it again and paste all of it."); } };
 
 /* ---------- screens ---------- */
@@ -544,19 +656,28 @@ const fig = a => a.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).jo
 const num = (v, d, a, b) => { v = parseFloat(v); return isFinite(v) ? clamp(v, a, b) : d; };
 function setOpt(k, v) {
   const s = S.set;
-  if (k === 'u') S.u = v; else if (k === 'auto') { if (+v && !S.auto) toAuto(); else if (!+v && S.auto) toManual(); }
+  if (k === 'u') { S.u = v; if (S.mode === 'ow') { const c = OW(), x = S.pts; owSet(S, uD(clamp(Math.round(D(x[1].d) / c.st) * c.st, c.lo, c.hi)), x[2].t - x[1].t); } }
+  else if (k === 'ot') { const g = S.gases[0], [, c, w] = TANKS[+v], fullT = Math.abs(g.sp - g.wp) < 1; g.tank = c * CF; g.wp = w / PSI; if (fullT) g.sp = g.wp; }
+  else if (k === 'os') S.gases[0].sp = unP(num(v, pU(S.gases[0].sp), 0, ft() ? 4000 : 300));
+  else if (k === 'yes') { if (!+v) delete S.prev; else { const d = priors()[0]; if (d) S.prev = {id: d.id, si: 60}; else toast('Plan the first dive here, then come back to this one'); } } else if (k === 'auto') { if (+v && !S.auto) toAuto(); else if (!+v && S.auto) toManual(); }
   else if (k === 'cons') [s.lo, s.hi] = v.split('/').map(Number); else if (k === 'water') s.water = v; else if (k === 'last' || k === 'safety') s[k] = +v;
   else if (k === 'lo' || k === 'hi') { s[k] = num(v, s[k], 10, 100); if (s.lo > s.hi) k === 'lo' ? s.hi = s.lo : s.lo = s.hi; }
   else if (k === 'asc') s.asc = uD(num(v, D(s.asc), 1, 100)); else if (k === 'alt') s.alt = uD(num(v, D(s.alt), 0, ft() ? 15000 : 4500));
-  else if (k === 'sac') s.sac = num(v, vol(s.sac), .1, 100) * (ft() ? 28.317 : 1); else if (k === 'resP') s.resP = unP(num(v, pU(s.resP), 0, ft() ? 3000 : 200)); else if (k === 'end') s.end = uD(num(v, D(s.end), 0, 500));
+  else if (k === 'sac') s.sac = num(v, vol(s.sac), .1, 100) * (ft() ? 28.317 : 1); else if (k === 'sos') s.sos = num(v, vol(s.sos), .1, 200) * (ft() ? 28.317 : 1); else if (k === 'prev') { if (+v) S.prev = {id: +v, si: S.prev ? S.prev.si : 60}; else delete S.prev; } else if (k === 'si') S.prev.si = num(v, S.prev.si, 0, 2880); else if (k === 'resP') s.resP = unP(num(v, pU(s.resP), 0, ft() ? 3000 : 200)); else if (k === 'end') s.end = uD(num(v, D(s.end), 0, 500));
 }
-for (const id of ['setup', 'adv', 'actl', 'aset', 'gset']) {
+for (const id of ['setup', 'adv', 'actl', 'aset', 'gset', 'oset', 'oprev']) {
   $(id).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && b.getAttribute('aria-pressed') !== 'true') change(() => setOpt(b.dataset.k, b.dataset.v)); const g = e.target.closest('[data-dg]'); if (g) change(() => { const x = S.gases.find(q => q.id === +g.dataset.dg); x.deco = x.deco ? 0 : 1; }); });
   $(id).addEventListener('change', e => { const {k} = e.target.dataset, v = e.target.value; setTimeout(() => change(() => setOpt(k, v))); });
 }
+const priors = () => L.dives.filter(d => d.id !== L.cur && d.s.pts.length > 1 && !before(d.s).includes(L.cur)).sort((a, b) => b.at - a.at);
+function earlier() {
+  const p = S.prev; if (S.mode !== 'adv' && !p) return '';
+  const ok = priors(), gone = p && !ok.some(d => d.id === p.id);
+  return `<div class="${p ? 'g2' : ''}" style="align-items:end;margin-bottom:18px"><label class="f" style="margin:0">${S.mode === 'ow' ? 'Which dive?' : 'Earlier dive today'}<select id="s-prev" data-k="prev"><option value="0">None</option>${gone ? `<option value="${p.id}" selected>${esc(p.name)} (deleted)</option>` : ''}${ok.map(d => `<option value="${d.id}" ${p && p.id === d.id ? 'selected' : ''}>${esc(dname(d))}</option>`).join('')}</select></label>${p ? inp('si', 'Surface interval, min', r1(p.si)) : ''}</div>` + wl(R.warn.filter(w => w[1] === 'setup'));
+}
 function setup() {
   const s = S.set;
-  $('setup').innerHTML = seg('u', 'Units', [['ft', 'Feet, psi'], ['m', 'Metres, bar']], S.u) + seg('water', 'Water', [['salt', 'Salt'], ['fresh', 'Fresh']], s.water) + seg('cons', 'Safety margin', [['30/70', 'High'], ['40/85', 'Medium'], ['50/85', 'Low'], ['100/100', 'None']], s.lo + '/' + s.hi) + inp('alt', `Altitude, ${S.u}`, Math.round(D(s.alt)));
+  $('setup').innerHTML = seg('u', 'Units', [['ft', 'Feet, psi'], ['m', 'Metres, bar']], S.u) + seg('water', 'Water', [['salt', 'Salt'], ['fresh', 'Fresh']], s.water) + seg('cons', 'Safety margin', [['30/70', 'High'], ['40/85', 'Medium'], ['50/85', 'Low'], ['100/100', 'None']], s.lo + '/' + s.hi) + inp('alt', `Altitude, ${S.u}`, Math.round(D(s.alt))) + earlier();
   $('adv').innerHTML = inp('lo', 'GF low (gradient factor) %', s.lo) + inp('hi', 'GF high (gradient factor) %', s.hi) + inp('end', `Narcosis limit, ${S.u}`, dn(s.end));
 }
 const MIX = [['Air', 21, 0, 1.4], ['32', 32, 0, 1.4], ['36', 36, 0, 1.4], ['50', 50, 0, 1.6], ['O₂', 100, 0, 1.6]];
@@ -633,7 +754,7 @@ const tankOf = g => TANKS.findIndex(([, c, w]) => Math.abs(g.tank / CF - c) < .2
 let custom = null;
 function tankList() {
   const o = scrub != null ? nowAt() : null;
-  $('tl').innerHTML = wl(R.warn.filter(w => w[1] === 'tanks')) + S.gases.map((g, k) => { const x = R.gas[k], c = tankOf(g) < 0 || custom === g.id; return `<div class="tk" data-k="${k}"><div class="h">${sw(g)}<b>${gname(g)}</b><span>${!x.t ? '<span class="mut">Not used</span>' : o ? `${pS(o.p[k])} <span class="mut">at ${mn(o.t)} min</span>` : `${pS(g.sp - x.v / g.tank * g.wp)} <span class="mut">left at the end</span>`}</span></div><div class="g2"><label class="f">Tank<select id="tt${k}" data-f="type">${TANKS.map(([n], j) => `<option value="${j}" ${!c && j === tankOf(g) ? 'selected' : ''}>${n}</option>`).join('')}<option value="-1" ${c ? 'selected' : ''}>Custom</option></select></label><label class="f">Start ${ft() ? 'psi' : 'bar'}<input id="sp${k}" data-f="sp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.sp))}"></label>${c ? `<label class="f">${ft() ? 'Rated cu ft' : 'Water volume, L'}<input id="tk${k}" data-f="tank" type="number" inputmode="decimal" step="any" value="${r1(ft() ? g.tank / CF : g.tank / g.wp)}"></label><label class="f">Rated ${ft() ? 'psi' : 'bar'}<input id="wp${k}" data-f="wp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.wp))}"></label>` : ''}</div></div>`; }).join('');
+  $('tl').innerHTML = wl(R.warn.filter(w => w[1] === 'tanks')) + S.gases.map((g, k) => { const x = R.gas[k], c = tankOf(g) < 0 || custom === g.id; return `<div class="tk" data-k="${k}"><div class="h">${sw(g)}<b>${gname(g)}</b><span>${!x.t ? '<span class="mut">Not used</span>' : o ? `${pS(o.p[k])} <span class="mut">at ${mn(o.t)} min</span>` : `${pS(g.sp - x.v / g.tank * g.wp)} <span class="mut">left at the end</span>`}</span></div>${R.team[k] ? `<p class="mut" style="margin:-2px 0 10px">Two divers need ${pS(R.team[k].need)} to get up from ${dS(R.team[k].d)}. You'd have ${pS(R.team[k].have)}.</p>` : ''}<div class="g2"><label class="f">Tank<select id="tt${k}" data-f="type">${TANKS.map(([n], j) => `<option value="${j}" ${!c && j === tankOf(g) ? 'selected' : ''}>${n}</option>`).join('')}<option value="-1" ${c ? 'selected' : ''}>Custom</option></select></label><label class="f">Start ${ft() ? 'psi' : 'bar'}<input id="sp${k}" data-f="sp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.sp))}"></label>${c ? `<label class="f">${ft() ? 'Rated cu ft' : 'Water volume, L'}<input id="tk${k}" data-f="tank" type="number" inputmode="decimal" step="any" value="${r1(ft() ? g.tank / CF : g.tank / g.wp)}"></label><label class="f">Rated ${ft() ? 'psi' : 'bar'}<input id="wp${k}" data-f="wp" type="number" inputmode="decimal" step="any" value="${Math.round(pU(g.wp))}"></label>` : ''}</div></div>`; }).join('');
 }
 $('tl').addEventListener('change', e => { const g = S.gases[+e.target.closest('.tk').dataset.k], f = e.target.dataset.f, v = e.target.value; setTimeout(() => {
   if (f === 'type' && v === '-1') { custom = g.id; tankList(); return; }
@@ -656,6 +777,30 @@ function planView() {
   if (!S.gases.some(g => g.id === ndlGas)) ndlGas = S.gases[0].id;
   $('ng').innerHTML = S.gases.map(g => `<option value="${g.id}" ${g.id === ndlGas ? 'selected' : ''}>${gname(g)}</option>`).join(''); ndl();
 }
+/* what if: the same dive, auto ascent, one thing changed */
+function whatIf() {
+  if (S.pts.length < 2) { $('wi').innerHTML = '<p class="mut">Draw the dive first.</p>'; return; }
+  const far = ft() ? 10 * FT : 3, run = (fn, one) => using(clone(S), () => {
+    if (!S.auto) toAuto(); fn(); compute(); return {stops: R.stops, end: R.end, w: R.warn.filter(w => (w[0] === 'bad' || w[1] === 'tanks') && !(one && w[2].startsWith('Two divers')))};
+  }); // losing a gas is one failure already, so it isn't stacked with a buddy out of gas
+  const deeper = () => { const m = Math.max(...S.pts.map(p => p.d)); S.pts.forEach(p => { if (p.d > m - .5) p.d += far; }); }, longer = () => { const b = bottomSeg(S.pts); S.pts = shifted(S.pts, b > 0 ? b : S.pts.length - 1, 5); };
+  const rows = [[S.auto ? 'As planned' : 'With auto ascent', () => {}], [ft() ? '10 ft deeper' : '3 m deeper', deeper], ['5 min longer', longer], ['Both', () => { deeper(); longer(); }], ...S.gases.filter(g => g.deco && R.gas[S.gases.indexOf(g)].t).map(g => [`Lose the ${gname(g)}`, () => { S.gases.find(x => x.id === g.id).deco = 0; }])];
+  $('wi').innerHTML = '<table class="num"><thead><tr><th>What happens</th><th>Stops</th><th>Surface at</th></tr></thead><tbody>' + rows.map(([n, f]) => { const x = run(f, n.startsWith('Lose')); return `<tr><td>${n}</td><td>${x.stops ? mn(x.stops) + ' min' : 'None'}</td><td>${mn(x.end)} min</td></tr>${x.w.length ? `<tr class="why"><td colspan="3"><ul class="w8" style="margin:0 0 6px">${x.w.map(w => `<li class="${w[0]}"><span>${esc(w[2])}</span></li>`).join('')}</ul></td></tr>` : ''}`; }).join('') + '</tbody></table>';
+}
+$('wd').addEventListener('toggle', () => { if ($('wd').open && step === 'plan') whatIf(); });
+/* slate: only what you'd write on one */
+// leaving the bottom rounds down, leaving a stop rounds up
+function slate() {
+  const rows = []; let g0 = null;
+  R.pts.forEach((p, i) => { if (!i || !flat(p, R.pts[i - 1])) return; const g = gasOf(p.g); rows.push(`<tr><td>${dn(p.d)}</td><td>${mn(p.t - R.pts[i - 1].t)}</td><td>${p.d > R.max * .6 ? Math.floor(p.t + .05) : Math.ceil(p.t - .05)}</td><td>${g === g0 ? '' : gname(g)}</td></tr>`); g0 = g; });
+  const t = R.team.map((x, k) => x && `${gname(S.gases[k])}: ${pS(x.need)} gets two up from ${dS(x.d)}`).filter(Boolean);
+  $('slate').style.setProperty('--n', rows.length + 1);
+  $('slate').innerHTML = `<div class="sh"><b>${esc(dname(cur()))}</b><button id="sx">Close</button></div>${R.warn.some(w => w[0] === 'bad') ? '<p class="sb">This plan still has problems. Fix them before you use it.</p>' : ''}<table class="num"><thead><tr><th>${ft() ? 'Feet' : 'Metres'}</th><th>Stay</th><th>Leave at</th><th>Gas</th></tr></thead><tbody>${rows.join('')}</tbody></table><p>Surface at ${Math.ceil(R.end - .05)} min</p>${t.map(x => `<p>${x}</p>`).join('')}`;
+  $('slate').hidden = false; document.body.style.overflow = 'hidden'; $('sx').focus(); $('sx').onclick = unslate;
+}
+function unslate() { $('slate').hidden = true; document.body.style.overflow = ''; $('sl').focus(); }
+$('sl').onclick = slate; document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('slate').hidden) unslate(); });
+$('nd').onclick = () => { const p = L.cur, s = clone(S); s.prev = {id: p, si: 60}; addDive({...s, pts: [{t: 0, d: 0}], auto: 1}, '', 'setup'); };
 $('ng').onchange = e => { ndlGas = +e.target.value; ndl(); };
 function ndl() {
   const g = gasOf(ndlGas), e = R.e, rows = (ft() ? [40,50,60,70,80,90,100,110,120,130] : [12,15,18,21,24,27,30,33,36,40]).map(x => {
@@ -666,25 +811,77 @@ function ndl() {
   }), top = Math.min(200, Math.max(...rows.map(r => r[1] || 0)));
   $('ndl').innerHTML = rows.map(([x, t]) => `<div><span>${x} ${S.u}</span>${t == null ? '<span class="mut">Too deep for this gas</span><b></b>' : `<i style="width:${t / top * 100}%"></i><b>${t >= 200 ? '200+' : Math.floor(t)} min</b>`}</div>`).join('');
 }
-$('copy').onclick = e => copyText(e.currentTarget, [cur().name || autoName(), headline(), ...R.warn.map(w => '! ' + w[2]), `Buhlmann ZHL-16C, gradient factors ${S.set.lo}/${S.set.hi}, ${S.set.water} water, altitude ${dS(S.set.alt)}`, '', 'Run time\tDepth\tGas\tTank', ...R.pts.slice(1).map(p => `${mn(p.t)} min\t${dS(p.d)}\t${gname(gasOf(p.g))}\t${pS(pAt(p))}`), '', ...R.gas.filter(x => x.t).map(x => `${gname(x.g)}: ${volS(x.v)}, ${pS(x.g.sp)} down to ${pS(x.g.sp - x.v / x.g.tank * x.g.wp)}`)].join('\n'));
+$('copy').onclick = e => copyText(e.currentTarget, [cur().name || autoName(), headline(), ...R.warn.map(w => '! ' + w[2]), `Buhlmann ZHL-16C, gradient factors ${S.set.lo}/${S.set.hi}, ${S.set.water} water, altitude ${dS(S.set.alt)}`, ...(S.prev ? [`After ${S.prev.name}, ${mn(S.prev.si)} min surface interval`] : []), ...R.team.map((x, k) => x && `Two divers need ${pS(x.need)} of ${gname(S.gases[k])} from ${dS(x.d)}`).filter(Boolean), '', 'Run time\tDepth\tGas\tTank', ...R.pts.slice(1).map(p => `${mn(p.t)} min\t${dS(p.d)}\t${gname(gasOf(p.g))}\t${pS(pAt(p))}`), '', ...R.gas.filter(x => x.t).map(x => `${gname(x.g)}: ${volS(x.v)}, ${pS(x.g.sp)} down to ${pS(x.g.sp - x.v / x.g.tank * x.g.wp)}`)].join('\n'));
 $('dup').onclick = () => { dupe(L.cur); openDive(L.dives[L.dives.length - 1].id, 'plan'); toast('Now editing the copy'); };
 
+/* ---------- beginner: one depth, one time, on air ---------- */
+const OW = () => ft() ? {lo: 15, hi: 60, st: 5} : {lo: 5, hi: 18, st: 1};
+function owSet(s, d, T) { const t = Math.max(.5, Math.round(d / s.set.desc * 2) / 2), g = s.gases[0].id; s.pts = [{t: 0, d: 0}, {t, d, g}, {t: t + T, d, g}]; s.auto = 1; }
+function owPlan() {
+  const e = R.e, g = S.gases[0], d = S.pts[1].d, t0 = S.pts[1].t, T = Math.round((S.pts[2].t - t0) * 10) / 10, P = x => (e.ps + x * e.w) / ATM, psi = l => l / g.tank * g.wp, sd = ft() ? 15 * FT : 5, stop = d > sd + 1;
+  /* Up at the normal speed with the safety stop, in surface-minutes of breathing. */
+  const up = stop ? (d - sd) / S.set.asc * P((d + sd) / 2) + 3 * P(sd) + sd / S.set.asc * P(sd / 2) : d / S.set.asc * P(d / 2);
+  /* Start up with enough to reach your reserve, or for two stressed divers to share, whichever is more. */
+  const raw = Math.max(S.set.resP + psi(up * S.set.sac), psi((P(d) + up) * 2 * S.set.sos)), st = ft() ? 50 : 5, need = unP(Math.ceil(pU(raw) / st - .001) * st);
+  const rate = psi(S.set.sac * P(d)), p0 = g.sp - psi(S.set.sac * P(d / 2) * t0), air = (p0 - need) / rate, ndl = !R.lim ? Infinity : R.lim.t == null ? 0 : isFinite(R.lim.t) ? R.lim.len : Infinity;
+  const max = Math.max(0, Math.floor(Math.min(air, ndl) + .001)), end = t0 + T + d / S.set.asc + (stop ? 3 : 0);
+  return {d, t0, T, need, max, why: air < ndl ? 'air' : 'time', over: T > max, end, left: p0 - rate * T - psi(up * S.set.sac), stop, sd};
+}
+function owDraw() {
+  const o = R.ow, el = $('osvg'), W = el.clientWidth, H = el.clientHeight; if (!W) return;
+  const x = t => 14 + t / o.end * (W - 28), y = d => 26 + d / o.d * (H - 60), a = o.t0, b = o.t0 + o.T, c = b + (o.stop ? (o.d - o.sd) / S.set.asc : 0), L1 = (p, col) => `<polyline points="${p.map(([t, d]) => x(t).toFixed(1) + ',' + y(d).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`, tx = (t, d, k, s, an = 'middle') => `<text x="${x(t)}" y="${y(d) + k}" text-anchor="${an}">${s}</text>`;
+  const m = Math.min(b, a + o.max), path = [[0, 0], [a, o.d], [b, o.d], ...(o.stop ? [[c, o.sd], [c + 3, o.sd]] : []), [o.end, 0]];
+  el.innerHTML = `<path d="M0 26H${W}" stroke="#bfe3ef" stroke-width="2"/>${L1(path, '#e6f3f7')}${o.over ? L1([[m, o.d], [b, o.d]], '#ff6b5c') : ''}${tx((a + b) / 2, o.d, 24, dS(o.d) + ', ' + mn(o.T) + ' min')}${o.stop ? tx(c, o.sd, 22, 'Safety stop', 'end').replace('x="', 'dx="-10" x="') : ''}`;
+}
+function owView(live) {
+  const o = R.ow, c = OW(), bad = R.warn.filter(w => w[0] === 'bad' && w[1] === 'setup');
+  $('oh').textContent = o.max < 1 ? 'Not enough air for this depth' : o.over ? o.why === 'air' ? 'Too long for your air' : 'Too long at this depth' : bad.length ? 'Check your first dive' : 'Within your limits';
+  $('p-ow').classList.toggle('no', o.over || !!bad.length);
+  const od = $('od'), ot = $('ot'); od.min = c.lo; od.max = c.hi; od.step = c.st; od.value = D(o.d); ot.value = o.T;
+  od.setAttribute('aria-valuetext', dS(o.d)); ot.setAttribute('aria-valuetext', mn(o.T) + ' minutes');
+  $('odv').textContent = dS(o.d); $('otv').textContent = mn(o.T) + ' min';
+  ot.style.setProperty('--p', `calc(14px + (100% - 28px) * ${clamp((o.max - ot.min) / (ot.max - ot.min), 0, 1)})`);
+  $('otm').textContent = o.max < 1 ? 'Go shallower, or start with a fuller tank.' : o.max >= +ot.max ? '' : `Up to ${o.max} min, then ${o.why === 'air' ? 'your air runs low' : 'you need a deco stop'}`;
+  $('ofix').hidden = !o.over || o.max < 1; $('ofix').textContent = `Shorten to ${o.max} min`;
+  owDraw();
+  $('osteps').innerHTML = o.over ? '' : [`Go down to ${dS(o.d)}, about ${mn(o.t0)} min`, `Stay ${mn(o.T)} min`, `Start up at <b>${Math.floor(o.t0 + o.T + .05)} min</b> or <b>${pS(o.need)}</b>, whichever comes first`, ...(o.stop ? [`Stop at ${ft() ? '15 ft' : '5 m'} for 3 min`] : []), `Surface at ${Math.ceil(o.end - .05)} min with about ${(Math.floor(pU(o.left) / (ft() ? 50 : 5)) * (ft() ? 50 : 5)).toLocaleString('en-US')} ${ft() ? 'psi' : 'bar'}`].map(t => `<li><span>${t}</span></li>`).join('');
+  $('owhy').hidden = o.over; 
+  if (live) return;
+  const g = S.gases[0], ti = tankOf(g), s = S.set;
+  $('osum').textContent = `${ti < 0 ? 'Tank' : TANKS[ti][0]}, ${pS(g.sp)}, ${s.water} water${s.alt > 0 ? ', ' + dS(s.alt) + ' altitude' : ''}`;
+  $('oprev').innerHTML = seg('yes', 'Already dived today?', [[0, 'No'], [1, 'Yes']], S.prev ? 1 : 0) + (S.prev ? earlier() : '');
+  $('oset').innerHTML = `<div class="g2" style="margin-bottom:18px"><label class="f">Tank<select id="s-ot" data-k="ot">${ti < 0 ? '<option selected disabled>Custom</option>' : ''}${TANKS.slice(0, 6).map(([n], j) => `<option value="${j}" ${j === ti ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${inp('os', `Start ${ft() ? 'psi' : 'bar'}`, Math.round(pU(g.sp)))}${inp('sac', `Air use at the surface, ${ft() ? 'cu ft' : 'L'}/min`, ft() ? Math.round(vol(s.sac) * 100) / 100 : r1(s.sac))}${inp('alt', `Altitude, ${S.u}`, Math.round(D(s.alt)))}</div>` + seg('water', 'Water', [['salt', 'Salt'], ['fresh', 'Fresh']], s.water) + seg('u', 'Units', [['ft', 'Feet, psi'], ['m', 'Metres, bar']], S.u);
+}
+let sliding = 0;
+for (const id of ['od', 'ot']) {
+  const go = () => owSet(S, uD(+$('od').value), +$('ot').value);
+  $(id).addEventListener('input', () => { if (!sliding) { mark(); sliding = 1; } go(); draw(1); });
+  $(id).addEventListener('change', () => { if (!sliding) mark(); sliding = 0; go(); cur().at = Date.now(); draw(); });
+}
+$('p-ow').addEventListener('click', e => {
+  const b = e.target.closest('[data-st]'); if (b) { const c = OW(), k = +b.dataset.k, o = R.ow; change(() => b.dataset.st === 'd' ? owSet(S, uD(clamp(Math.round(D(o.d) / c.st + k) * c.st, c.lo, c.hi)), o.T) : owSet(S, o.d, clamp(Math.round(o.T) + k, +$('ot').min, +$('ot').max))); }
+});
+$('ofix').onclick = () => change(() => owSet(S, R.ow.d, R.ow.max));
+$('onext').onclick = () => { const s = clone(S); s.prev = {id: L.cur, si: 60}; owSet(s, S.pts[1].d, R.ow.T); addDive(s, '', 'ow'); };
+
 /* ---------- navigation ---------- */
-function show(s) { step = s; $('toast').hidden = true; scrub = null; if (s !== 'profile') sel = null; draw(); scrollTo(0, 0); }
+function show(s) { step = s === 'home' ? s : S.mode === 'ow' ? 'ow' : s === 'ow' ? 'profile' : s; $('toast').hidden = true; scrub = null; if (s !== 'profile') sel = null; draw(); scrollTo(0, 0); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) show(b.dataset.go); });
-$('next').onclick = () => { const i = STEPS.findIndex(s => s[0] === step); show(i < 5 ? STEPS[i + 1][0] : 'home'); };
+$('next').onclick = () => { const i = STEPS.findIndex(s => s[0] === step); show(i >= 0 && i < 5 ? STEPS[i + 1][0] : 'home'); };
 $('home').onclick = () => show('home');
 $('name').onchange = e => { cur().name = e.target.value.trim(); save(); };
 $('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('undo').onclick = () => { if (hist.length) { fut.push(JSON.stringify(S)); S = JSON.parse(hist.pop()); sel = null; draw(); } };
 $('redo').onclick = () => { if (fut.length) { hist.push(JSON.stringify(S)); S = JSON.parse(fut.pop()); sel = null; draw(); } };
 function draw(live) {
-  const inn = step !== 'home', id = document.activeElement?.id; document.body.className = inn ? 'in' : '';
-  $('ttl').hidden = inn; for (const x of ['home', 'name', 'undo', 'redo', 'steps', 'next']) $(x).hidden = !inn;
+  const inn = step !== 'home', ow = step === 'ow', id = document.activeElement?.id; document.body.classList.toggle("in", inn && !ow);
+  $('ttl').hidden = inn; for (const x of ['home', 'name', 'undo', 'redo', 'steps', 'next']) $(x).hidden = !inn || (ow && x === 'steps');
   const ch = step === 'profile' || step === 'ascent';
-  for (const x of ['home', 'setup', 'gas', 'tanks', 'plan']) $('p-' + x).hidden = x !== step; $('p-chart').hidden = !ch;
-  if (!inn) { home(); return; }
-  compute(); const empty = S.pts.length < 2;
+  for (const x of ['home', 'ow', 'setup', 'gas', 'tanks', 'plan']) $('p-' + x).hidden = x !== step; $('p-chart').hidden = !ch;
+  document.body.classList.toggle('adv', inn && S.mode === 'adv');
+  if (!inn) { refresh(); home(); return; }
+  if (!live) for (const x of ow ? ['setup', 'gset'] : ['oprev', 'oset']) $(x).innerHTML = ''; // fields with the same id never coexist
+  compute(); if (ow) owView(live); const empty = S.pts.length < 2;
   $('steps').innerHTML = STEPS.map(([k, n], i) => { const w = k === 'plan' ? '' : worst(k); return `<button data-go="${k}" class="${w}" ${k === step ? 'aria-current="step"' : ''}><i>${w === 'bad' ? '✕' : w ? '!' : k === 'plan' ? i + 1 : empty && i > 1 ? i + 1 : '✓'}</i>${n}</button>`; }).join('');
   if (ch) {
     $('cbox').hidden = $('prof').hidden = $('asc').hidden = empty; $('quick').hidden = !empty; $('qdl').textContent = `Depth, ${S.u}`; $('qsl').textContent = `Descent, ${S.u}/min`; if (document.activeElement !== $('qs')) $('qs').value = dn(S.set.desc);
@@ -693,20 +890,21 @@ function draw(live) {
   if (live) return;
   const nm = $('name'), d = cur(); nm.value = d.name || ''; nm.placeholder = autoName();
   $('undo').disabled = !hist.length; $('redo').disabled = !fut.length;
-  const i = STEPS.findIndex(s => s[0] === step); $('next').textContent = i < 5 ? 'Next: ' + STEPS[i + 1][1] : 'Done'; $('next').hidden = ch && empty;
-  if (step === 'setup') setup(); if (step === 'gas') gases(); if (step === 'profile') table(); if (step === 'tanks') { $('gset').innerHTML = inp('sac', `SAC (breathing rate), ${ft() ? 'cu ft' : 'L'}/min`, ft() ? Math.round(vol(S.set.sac) * 100) / 100 : r1(S.set.sac)) + inp('resP', `Reserve, ${ft() ? 'psi' : 'bar'}`, Math.round(pU(S.set.resP))); tankChart(); tankList(); } if (step === 'plan') planView();
+  const i = STEPS.findIndex(s => s[0] === step); $('next').textContent = i >= 0 && i < 5 ? 'Next: ' + STEPS[i + 1][1] : 'Done'; $('next').hidden = ch && empty;
+  if (step === 'setup') setup(); if (step === 'gas') gases(); if (step === 'profile') table(); if (step === 'tanks') { $('gset').innerHTML = inp('sac', `SAC (breathing rate), ${ft() ? 'cu ft' : 'L'}/min`, ft() ? Math.round(vol(S.set.sac) * 100) / 100 : r1(S.set.sac)) + inp('resP', `Reserve, ${ft() ? 'psi' : 'bar'}`, Math.round(pU(S.set.resP))) + (S.mode === 'adv' ? inp('sos', `Stressed SAC, each diver, ${ft() ? 'cu ft' : 'L'}/min`, ft() ? Math.round(vol(S.set.sos) * 100) / 100 : r1(S.set.sos)) : ''); tankChart(); tankList(); } if (step === 'plan') { planView(); $('sl').disabled = $('nd').disabled = S.pts.length < 2; if (S.mode === 'adv' && $('wd').open) whatIf(); }
   save(); if (id && document.activeElement?.id !== id) $(id)?.focus({preventScroll: true});
 }
 function boot(d) {
   try { const x = JSON.parse(localStorage.getItem(LIB)); if (x && x.v === 2) { L = x; L.dives = L.dives.map(q => { try { return {...q, id: nf(q.id, 0), s: clean(q.s)}; } catch { return null; } }).filter(Boolean); } } catch {}
   if (!L.dives.length) try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.pts) { S = clean(x); compute(); L.dives.push({id: 1, name: '', at: Date.now(), s: S, sum: sum()}); store(); localStorage.removeItem(KEY); } } catch {}
   if (d && d.S && d.step && d.step !== 'home' && L.dives.some(x => x.id === d.cur)) { L.cur = d.cur; S = cur().s = clean(d.S); step = d.step; }
-  draw(); new ResizeObserver(() => { if (!drag && step !== 'home' && R) { if (step === 'tanks') tankChart(); else if (!$('p-chart').hidden && S.pts.length > 1) chart(); } }).observe(document.querySelector('main'));
+  delete L.adv; draw(); new ResizeObserver(() => { if (!drag && step !== 'home' && R) { if (step === 'tanks') tankChart(); else if (step === 'ow') owDraw(); else if (!$('p-chart').hidden && S.pts.length > 1) chart(); } }).observe(document.querySelector('main'));
   navigator.storage?.persist?.().catch?.(() => {});
 }
 window.claude?.hot?.snapshot?.(() => ({S, step, cur: L.cur}));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 }</script><script>if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </body></html>
+
 
 
