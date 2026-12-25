@@ -19,6 +19,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,system-u
 h2{font-size:26px;margin-bottom:12px}h3{font-size:18px}
 .w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
 button,input,select{font:inherit;color:inherit;border-radius:6px;min-height:44px;border:1px solid var(--line);background:var(--field)}
+html{overscroll-behavior:none}button,input,select,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button{padding:0 14px;cursor:pointer;font-weight:500}input,select{padding:0 10px;width:100%}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid #4fb6d6;outline-offset:2px}
@@ -37,6 +38,7 @@ button:disabled{opacity:.45;cursor:default}
 #chart text,#tanks text{font:500 13px Barlow,sans-serif;fill:var(--dim)}#chart .lab,#tanks .lab{fill:var(--foam);font-weight:600}
 .tl{font:500 14px Barlow,sans-serif;color:var(--dim);margin:0 0 2px}#tanks{display:block;width:100%;height:170px;touch-action:pan-y;user-select:none;-webkit-user-select:none;margin-bottom:14px}
 #chart .pt{cursor:grab;touch-action:none}#chart .seg{cursor:pointer}#chart [tabindex]:focus{outline:none}#chart .pt:focus-visible .dot{stroke:#4fb6d6;stroke-width:6}
+.cw{position:relative}#hit{position:absolute;inset:0;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #read{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;min-height:44px;color:var(--dim)}#read b{color:var(--foam);font-weight:600}
 .seg2{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg2 button{border:0;border-radius:0;background:none}.seg2 [aria-pressed=true]{background:var(--act);color:var(--onact)}
 #panel{background:var(--field);border-radius:8px;padding:12px;margin-top:12px}
@@ -49,7 +51,7 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <div class="sea"><div class="w">
 <div class="top"><h1>Dive profile planner</h1><div class="row"><button id="undo" aria-label="Undo">Undo</button><button id="redo" aria-label="Redo">Redo</button></div></div>
-<svg id="chart" role="group" aria-label="Depth against time. Drag points, or tap a line to choose its gas."></svg>
+<div class="cw"><svg id="chart" role="group" aria-label="Depth against time. Drag points, or tap a line to choose its gas."></svg><div id="hit"></div></div>
 <h2 class="tl">Tank pressure over time</h2><svg id="tanks" role="img" aria-label="Pressure left in each tank over the dive. The Dive plan table lists it at every point."></svg>
 <div aria-live="polite"><div id="head"></div><p id="sub"></p></div>
 <div id="read" class="num"></div>
@@ -374,35 +376,48 @@ function tankChart() {
 }
 for (const ev of ['pointerdown', 'pointermove']) tv.addEventListener(ev, e => { if (sc && !drag) { scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } });
 const pos = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left - sc.l) / (sc.W - sc.l - sc.r) * sc.mt, (e.clientY - b.top - sc.t) / (sc.H - sc.t - sc.b) * sc.md]; };
-svg.addEventListener('touchstart', e => { if (e.target.closest('.pt')) e.preventDefault(); }, {passive: false});
-svg.addEventListener('pointerdown', e => {
-  if (e.button) return;
-  const [t, d] = pos(e), P0 = e.target.closest('.pt'), s0 = e.target.closest('.seg');
-  drag = {k: P0 ? 'p' : 'x', i: P0 && +P0.dataset.p, seg: s0 && +s0.dataset.s, x: e.clientX, y: e.clientY, t, d, moved: 0};
-  if (P0) { drag.before = JSON.stringify(S); try { svg.setPointerCapture(e.pointerId); } catch {} if (drag.i < R.n) { sel = {k: 'p', i: drag.i}; chart(); panel(); } }
+/* Touches land on #hit, a plain layer that is never redrawn. The chart's own shapes are rebuilt while
+   dragging, and a phone that loses the shape under your finger scrolls the page instead. */
+const hit = $('hit');
+const segDist = (x, y, a, b) => { const x0 = X(a.t), y0 = Y(a.d), vx = X(b.t) - x0, vy = Y(b.d) - y0, k = clamp(((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1), 0, 1); return Math.hypot(x - x0 - k * vx, y - y0 - k * vy); };
+function find(e) {
+  const b = hit.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, o = {p: 0, pd: 1e9, s: 0, sd: 20};
+  R.pts.forEach((p, i) => { if (!i) return; const v = Math.hypot(x - X(p.t), y - Y(p.d)); if (v < (i < R.n ? 34 : 14) && v < o.pd) { o.p = i; o.pd = v; } const w = segDist(x, y, R.pts[i - 1], p); if (w < o.sd) { o.s = i; o.sd = w; } });
+  return o;
+}
+hit.addEventListener('touchstart', e => { if (e.touches.length === 1 && find(e.touches[0]).p) e.preventDefault(); }, {passive: false});
+hit.addEventListener('touchmove', e => { if (drag && drag.k === 'p' && e.cancelable) e.preventDefault(); }, {passive: false});
+hit.addEventListener('pointerdown', e => {
+  if (e.button || !e.isPrimary) return;
+  const [t, d] = pos(e), f = find(e);
+  drag = {k: f.p ? 'p' : 'x', i: f.p, pd: f.pd, seg: f.s, sd: f.sd, x: e.clientX, y: e.clientY, t, d, moved: 0};
+  if (f.p) { drag.before = JSON.stringify(S); try { hit.setPointerCapture(e.pointerId); } catch {} if (f.p < R.n) { sel = {k: 'p', i: f.p}; chart(); } }
 });
 let raf = 0;
 const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(1); }); };
-svg.addEventListener('pointermove', e => {
-  if (!sc) return;
-  if (!drag) { if (e.pointerType === 'mouse' && R.end) { scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
+hit.addEventListener('pointermove', e => {
+  if (!sc || !e.isPrimary) return;
+  if (!drag) { if (e.pointerType === 'mouse' && R.end) { const f = find(e); hit.style.cursor = f.p ? 'grab' : f.s ? 'pointer' : 'default'; scrub = clamp(pos(e)[0], 0, R.end); chart(); readout(); } return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
-  const q = pos(e), t = Math.min(q[0], sc.mt * .97), d = Math.min(q[1], sc.md * .96);
+  /* Whichever way you start dragging wins; the other direction ignores the first 22 px of finger drift. */
+  let dx = e.clientX - drag.x, dy = e.clientY - drag.y; const slack = v => Math.sign(v) * Math.max(0, Math.abs(v) - 22);
+  if (drag.k === 'p') { drag.ax = drag.ax || (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'); drag.ax === 'x' ? dy = slack(dy) : dx = slack(dx); }
+  const q = pos({clientX: drag.x + dx, clientY: drag.y + dy}), t = q[0], d = q[1];
   if (!drag.moved && drag.k === 'p') { drag.moved = 1; if (drag.i >= R.n) toManual(); sel = {k: 'p', i: drag.i}; drag.from = clone(S.pts); }
   drag.moved = 1;
   if (drag.k === 'x') { scrub = clamp(t, 0, R.end); chart(); readout(); return; }
   const o = drag.from[drag.i], snap = sc.mt > 60 ? 1 : .5, sd = ft() ? 5 : 1; delete S.pts[drag.i].a;
-  S.pts[drag.i].d = uD(clamp(Math.round(D(o.d + d - drag.d) / sd) * sd, 0, ft() ? 500 : 150));
-  setTime(drag.i, Math.round((o.t + t - drag.t) / snap) * snap, drag.from); later();
+  S.pts[drag.i].d = d === drag.d ? o.d : uD(clamp(Math.round(D(Math.min(o.d + d - drag.d, sc.md * .96)) / sd) * sd, 0, ft() ? 500 : 150));
+  setTime(drag.i, t === drag.t ? o.t : Math.round(Math.min(o.t + t - drag.t, sc.mt * .97) / snap) * snap, drag.from); later();
 });
 const up = e => {
   if (!drag) return; const g = drag; drag = null;
   if (g.k === 'p' && g.moved) { hist.push(g.before); fut = []; draw(); return; }
-  if (g.k === 'p') { if (g.i >= R.n) sel = {k: 's', i: g.i}; draw(); return; }
+  if (g.k === 'p') { if (e.type !== 'pointerup') { draw(); return; } if (g.i >= R.n || (g.seg && g.pd > 17 && g.sd < 12)) sel = {k: 's', i: g.i >= R.n ? g.i : g.seg}; draw(); return; }
   if (!g.moved && e.type === 'pointerup') { sel = g.seg ? {k: 's', i: g.seg} : null; scrub = clamp(g.t, 0, R.end); }
   draw();
 };
-svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+hit.addEventListener('pointerup', up); hit.addEventListener('pointercancel', up);
 svg.addEventListener('keydown', e => {
   const i = +e.target.closest('.pt')?.dataset.p, m = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key]; if (!i) return;
   if (m) { e.preventDefault(); change(() => { if (i >= R.n) toManual(); sel = {k: 'p', i}; nudge(i, m[0], m[1]); }); }
@@ -574,3 +589,4 @@ window.claude?.hot?.snapshot?.(() => ({S}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
 }</script><script>if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </body></html>
+
